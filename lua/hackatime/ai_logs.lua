@@ -1,14 +1,15 @@
 local config = require("hackatime.config")
 local uv = vim.uv
 local M = {
-  write_seconds = 5,
+  write_seconds = 5, -- how long an upload waits for a write
+  hung_seconds = 30, -- after how long a write may be stopped
   retry_seconds = 600,
   problem = nil, -- why AI logs are left out, for :HackatimeInfo
 }
 
 local key = "ai_logs_last_parsed_at"
 local released = 1796083200 -- 2026-12-01; an earlier time means the clock is wrong
-local hung -- a write that went over its time
+local writing = {} -- the writes that have not ended yet, and when each began
 local tried -- the last write that did not work: { target, time }
 
 function M.enabled()
@@ -30,12 +31,18 @@ local function missing()
   return not date and not unreadable
 end
 
--- Stops only a write that hung. A normal one is left to finish, also after
--- NeoVim: the uploader empties the file before it fills it again.
+local function seconds()
+  return uv.hrtime() / 1e9
+end
+
+-- Stops only a write that hung. Any other is left to finish, also after NeoVim:
+-- the uploader empties the file before it fills it again, which can be slow.
 function M.stop()
-  if hung then
-    hung:kill("sigkill")
-    hung = nil
+  for process, began in pairs(writing) do
+    if seconds() - began >= M.hung_seconds then
+      process:kill("sigkill")
+      writing[process] = nil
+    end
   end
 end
 
@@ -46,7 +53,7 @@ end
 -- the uploader does the writing, as it has a lock on the file
 local function write(found, now, done)
   M.stop()
-  tried = { target = target(found), time = uv.hrtime() / 1e9 }
+  tried = { target = target(found), time = seconds() }
   local timer, process, finished = uv.new_timer(), nil, false
   local function finish()
     if finished then
@@ -72,16 +79,12 @@ local function write(found, now, done)
     detached = true, -- on Windows it would end with NeoVim; it starts no programs of its own
   }, function()
     process:close()
-    if hung == process then
-      hung = nil
-    end
+    writing[process] = nil
     finish()
   end)
   if process then
-    timer:start(M.write_seconds * 1000, 0, function()
-      hung = process
-      finish()
-    end)
+    writing[process] = seconds()
+    timer:start(M.write_seconds * 1000, 0, finish)
   else
     finish()
   end
@@ -96,7 +99,7 @@ function M.prepare(found, done)
   if not missing() then
     return done()
   end
-  if tried and tried.target == target(found) and uv.hrtime() / 1e9 - tried.time < M.retry_seconds then
+  if tried and tried.target == target(found) and seconds() - tried.time < M.retry_seconds then
     M.problem = "could not record a start date"
     return done()
   end

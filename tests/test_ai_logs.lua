@@ -33,6 +33,7 @@ local function fresh()
   s.sender.batch_seconds = 0.02
   -- a busy computer can be slow to start a NeoVim
   eq(5, s.ai_logs.write_seconds)
+  eq(30, s.ai_logs.hung_seconds)
   eq(600, s.ai_logs.retry_seconds)
   s.ai_logs.write_seconds = 60
   s.cli.check_seconds = 60
@@ -83,18 +84,18 @@ local function uploads(s)
   return names, ai
 end
 
-local function wait_uploads(s, count)
-  vim.wait(20000, function() return #select(2, uploads(s)) >= count end, 5)
+local function wait_uploads(s, count, seconds)
+  vim.wait((seconds or 20) * 1000, function() return #select(2, uploads(s)) >= count end, 5)
   local names, ai = uploads(s)
   eq(count, #ai)
   return names, ai
 end
 
 -- sends one heartbeat; returns whether its upload could read AI logs
-local function upload(s)
+local function upload(s, seconds)
   local before = #select(2, uploads(s))
   push(s, "/a")
-  local _, ai = wait_uploads(s, before + 1)
+  local _, ai = wait_uploads(s, before + 1, seconds)
   return ai[#ai]
 end
 
@@ -293,7 +294,8 @@ T["does not mind an uploader that crashes or prints something else"] = function(
   uv.os_setenv("FAKE_CLI_WRITE_PRINTS", "2026-01-02T03:04:05Z secret\n")
   -- an old one, too: it gets no option it does not know
   uv.os_setenv("FAKE_CLI_HELP", "  --other  x")
-  eq(true, upload(s))
+  -- three programs start one after another, which can take long on a busy computer
+  eq(true, upload(s, 60))
   eq("could not record a start date", s.ai_logs.problem)
 end
 
@@ -365,7 +367,7 @@ end
 
 T["stops a write that hung before trying again"] = function()
   local s = fresh()
-  s.ai_logs.write_seconds = 0.05
+  s.ai_logs.write_seconds, s.ai_logs.hung_seconds = 0.05, 0.05
   s.ai_logs.retry_seconds = 0
   uv.os_setenv("FAKE_CLI_WRITE_SLEEP", "60000")
   local spawn, pids = uv.spawn, {}
@@ -540,11 +542,22 @@ T["a normal write goes on after quitting, which starts one upload and does not w
   end)
 end
 
+T["a slow write that uploads no longer wait for still goes on after quitting"] = function()
+  local s = fresh()
+  helpers.write(file(), "[internal]\nbackoff_retries = 2\n")
+  uv.os_setenv("FAKE_CLI_WRITE_SLEEP", "2000")
+  local _, kinds = session("/a", "ai_logs.problem", "ai_logs.write_seconds = 0.05")()
+  eq("write", kinds[1])
+  vim.wait(20000, start_date, 5)
+  is_now(start_date())
+  eq("2", s.config.internal("backoff_retries"))
+end
+
 T["a write that hung is stopped by quitting"] = function()
   assert_quick(function()
     local s = fresh()
     uv.os_setenv("FAKE_CLI_WRITE_SLEEP", "60000")
-    local took, kinds, pids = session("/a", "ai_logs.problem", "ai_logs.write_seconds = 0.05")()
+    local took, kinds, pids = session("/a", "ai_logs.problem", "ai_logs.write_seconds, ai_logs.hung_seconds = 0.05, 0.05")()
     local stopped = vim.wait(2000, function() return uv.kill(pids[1], 0) ~= 0 end, 5)
     if not stopped then
       uv.kill(pids[1], "sigkill")
