@@ -46,7 +46,8 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --location --silent --show-error --retry 3 --output "$FILE" "$URL/$FILE"
           case "$FILE" in
-            *.zip) unzip -q "$FILE" ;;
+            # the tar of Windows itself also opens zip files, the one of Git does not
+            *.zip) "$SYSTEMROOT/System32/tar.exe" -xf "$FILE" ;;
             *) tar -xzf "$FILE" ;;
           esac
           echo "$RUNNER_TEMP/${{ matrix.build }}/bin" >> "$GITHUB_PATH"
