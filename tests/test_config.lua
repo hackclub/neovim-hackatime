@@ -254,6 +254,105 @@ c = after
     eq(home .. "/.wakatime.cfg", config.file())
   end,
 
+  ["internal_file is in .wakatime, but not when WAKATIME_HOME is set"] = function()
+    eq(uv.os_getenv("WAKATIME_HOME") .. "/wakatime-internal.cfg", config.internal_file())
+    local home = fake_home()
+    eq(home .. "/.wakatime/wakatime-internal.cfg", config.internal_file())
+    uv.os_setenv("WAKATIME_HOME", "~/Zoë's files")
+    eq(home .. "/Zoë's files/wakatime-internal.cfg", config.internal_file())
+  end,
+
+  ["WAKATIME_HOME with ~ uses HOME before USERPROFILE, like the uploader"] = function()
+    local home = h.tmpdir()
+    uv.os_setenv("HOME", home)
+    uv.os_setenv("USERPROFILE", h.tmpdir())
+    uv.os_setenv("WAKATIME_HOME", "~/files")
+    eq(home .. "/files/wakatime-internal.cfg", config.internal_file())
+    eq(home .. "/files/.wakatime.cfg", config.file())
+  end,
+
+  ["internal finds what the uploader finds"] = function()
+    for text, expected in pairs({
+      ["[internal]\ndate = 1"] = "1",
+      ["[internal]\ndate: 2026-01-02T03:04:05Z\n"] = "2026-01-02T03:04:05Z",
+      ["\239\187\191; note\r\n[other]\r\ndate = 1\r\n[internal] ; note\r\nx=2\r\nDATE=2\r\ndate=3 ; note\r\n"] = "3",
+      ["[internal]\n  date = 1\n"] = "1",
+      ["[internal]\nx = 1\n\n  date = 2\n"] = "2",
+      ["[internal]\nx = 1\n  ; note\ndate = 2\n"] = "2",
+      ["[internal]\nno value\n= 1\ndate = 2\n"] = "2",
+      ["[internal]\nx = 1 \\\n[other]\ndate = 2\n"] = "2",
+      ["[internal]\nx = \"\"\"1\n  date = 2\n[other]\n\"\"\"\ndate = 3\n"] = "3",
+      ["[internal]\nx = `1\n[other]\n` ; note\ndate = 3\n"] = "3",
+      ["[internal]\nx = `[other]`\ndate = '3'\n"] = "3",
+      ["[internal]\ndate = `3`\n"] = "3",
+      ["[internal]\ndate = 1\n[internal]\ndate = 2\n"] = "2",
+      ["[Internal]\ndate =\n[internal]\ndate = 2\n"] = "2",
+    }) do
+      h.write(config.internal_file(), text)
+      eq({ text, expected, false }, { text, config.internal("date") })
+    end
+  end,
+
+  ["internal finds nothing the uploader would not find"] = function()
+    for _, text in ipairs({
+      "date = 1\n",
+      "[settings]\ndate = 1\n",
+      "[internal]\n",
+      "[internal]\ndate\n",
+      "[internal]\ndate =\n",
+      "[internal]\ndate = ; 1\n",
+      "[internal]\ndate = \"\"\n",
+      "[internal]\ndate = \"\n",
+      "[internal]\ndate = ``\n",
+      "[internal]\ndate = \194\160\n",
+      "[internal]\ndate = %(x)s\n",
+      "[internal]\nx =\ndate = 1%(x)s\n",
+      "[internal]\nx = \194\160`1\ndate = 1\n`\n",
+      "[internal]\nx = \194\160\"\"\"1\ndate = 1\n\"\"\"\n",
+      "[internal]\n; date = 1\n",
+      "[ internal ]\ndate = 1\n",
+      "[internal] ; see [1]\ndate = 1\n",
+      "[internal]\nx = 1\n  date = 1\n",
+      "[internal]\nx =\n\tdate = 1\n",
+      "[internal]\nx = 1\n \n  date = 1\n",
+      "[internal]\nx = 1\n  ; note\n  date = 1\n",
+      "[internal]\nx = 1 \\\ndate = 1\n",
+      "[internal]\r\nx = 1 \\ \r\ndate = 1\r\n",
+      "[internal]\nx = 1 ; note \\\ndate = 1\n",
+      "[internal]\nx = 1 \\\ny \\\ndate = 1\n",
+      "[internal]\nx = 1 \\\194\160\ndate = 1\n",
+      "[internal]\nx = \"\"\"1\ndate = 1\n\"\"\"\n",
+      "[internal]\nx = `1\ndate = 1\n`\n",
+      "[internal]\nx = `1\n` \\\ndate = 1\n`\n",
+      "[internal]\n[other] ; note\ndate = 1\n",
+      "[internal]\n[other] x\ndate = 1\n",
+      "[internal]\n\194\160[other]\ndate = 1\n",
+      "[internal]\n[other\ndate = 1\n",
+      "[other]\n\"x\" = 1 \\\n[internal]\ndate = 1\n",
+      "[internal]\n\"date\" = 1\n",
+      "[internal]\ndate = 1\ndate =\n",
+      "[Internal]\ndate = 1\n[internal]\ndate =\n",
+      "[INTERNAL]\nx = 1\n[internal]\nDATE = 1\n",
+      "[INTERNAL]\r\n\\\r\nx = 1 \\ \r\n[other\r\ndate = 1\r\n",
+      "[Internal]\ndate = 1\n",
+      "[internal]\nDATE = 1\n",
+      "[Internal]\ndate = 1\n[internal]\nx = 1\n",
+      "\255\254[\0i\0n\0t\0",
+    }) do
+      h.write(config.internal_file(), text)
+      eq({ text, nil, false }, { text, config.internal("date") })
+    end
+  end,
+
+  ["internal tells a missing file from one it cannot read"] = function()
+    eq({ nil, false }, { config.internal("date") })
+    h.write(config.internal_file(), "")
+    eq({ nil, false }, { config.internal("date") })
+    vim.fn.delete(config.internal_file())
+    vim.fn.mkdir(config.internal_file())
+    eq({ nil, true }, { config.internal("date") })
+  end,
+
   ["options start with the defaults"] = function()
     eq({ cli = "hackatime", ai_transcripts = true }, config.options)
     eq(nil, config.options.cli_path)

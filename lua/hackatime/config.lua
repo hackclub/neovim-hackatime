@@ -41,7 +41,8 @@ local function waka_home()
     return path
   end
   if path == "~" or path:match("^~[/\\]") then
-    return (uv.os_homedir() .. path:sub(2):gsub("[/\\]+$", ""))
+    -- HOME first, on Windows too, as the uploader does here
+    return ((env("HOME") or uv.os_homedir()) .. path:sub(2):gsub("[/\\]+$", ""))
   end
 end
 
@@ -51,6 +52,11 @@ end
 
 function M.resources()
   return M.home() .. "/.wakatime"
+end
+
+-- where the uploader keeps its own values
+function M.internal_file()
+  return (waka_home() or M.resources()) .. "/wakatime-internal.cfg"
 end
 
 function M.absolute(path)
@@ -110,12 +116,14 @@ local function parse(text)
   return settings
 end
 
-local function read(path, size)
-  local fd = uv.fs_open(path, "r", 438)
+-- the text, or nil and the reason when the file cannot be opened
+local function read(path)
+  local fd, _, code = uv.fs_open(path, "r", 438)
   if not fd then
-    return nil
+    return nil, code
   end
-  local text = uv.fs_read(fd, size, 0)
+  local stat = uv.fs_fstat(fd)
+  local text = stat and stat.type == "file" and uv.fs_read(fd, stat.size, 0) or nil
   uv.fs_close(fd)
   return text
 end
@@ -127,7 +135,7 @@ local function settings()
   local stat = uv.fs_stat(path)
   local stamp = stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\0")
   if stamp ~= cache.stamp then
-    local text = stat and read(path, stat.size)
+    local text = stat and read(path)
     -- a failed read is tried again next time
     cache = { stamp = text and stamp, settings = parse(text or "") }
   end
@@ -139,6 +147,62 @@ function M.get(key)
   if value ~= "" then
     return value
   end
+end
+
+-- Finds a value in the uploader's own file only if the uploader finds it too.
+-- A value can go on below: after a "\", inside """ or `, or in an indented line.
+-- Lines that are hard to judge, and names in other letter cases, make the answer nil.
+local function lookup(text, wanted)
+  if text:find("%z") or text:find("\\[%s\128-\255]*[\128-\255]%s*\n") then
+    return nil
+  end
+  local section, found
+  local mark -- the closing mark still to come
+  local joined, value_above = false, false
+  for line in (text:gsub("^\239\187\191", "") .. "\n"):gmatch("([^\n]*)\n") do
+    local rest, indented = vim.trim(line), line:find("^%s") ~= nil
+    local name, value = rest:match("^([^=:]+)[=:]%s*(.*)$")
+    if mark then
+      local after = rest:match("^.*" .. mark .. "(.*)$")
+      mark = (not after or after:sub(-1) == "\\") and mark or nil
+    elseif joined then
+      joined = rest:sub(-1) == "\\"
+    elseif rest == "" or rest:find("^[#;]") then
+      value_above = value_above and indented
+    elseif value_above and indented or rest:find("^[^!-~]") or rest:find('^["`]') then
+      return nil
+    elseif rest:sub(1, 1) == "[" then
+      section, value_above = rest:match("^%[(.*)%]"), false
+      if not section then
+        return nil
+      end
+    else
+      value_above = name ~= nil
+      if name then
+        if value:find("^[\128-\255]") then
+          return nil
+        end
+        mark = value:match('^"""') or value:match("^`")
+        joined = not mark and value:sub(-1) == "\\"
+        if mark and value:find(mark, #mark + 1, true) then
+          mark = nil
+        end
+        value = (mark or joined) and "" or clean(value)
+        -- "%(name)s" stands for another value, which may be empty
+        value = value:find("%w") and not value:find("%(", 1, true) and value or ""
+        if section == "internal" and vim.trim(name) == wanted then
+          found = value
+        end
+      end
+    end
+  end
+  return found ~= "" and found or nil
+end
+
+-- a value from the uploader's own file, and whether that file could not be read
+function M.internal(key)
+  local text, code = read(M.internal_file())
+  return lookup(text or "", key), not text and code ~= "ENOENT"
 end
 
 local booleans = { ["true"] = true, t = true, ["1"] = true, ["false"] = false, f = false, ["0"] = false }
