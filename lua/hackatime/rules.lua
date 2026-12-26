@@ -61,7 +61,7 @@ function R:is_ai()
   return self.ai
 end
 
-function R:file(name)
+function R:file_record(name)
   local file = self.files[name]
   if not file then
     file = { human = 0, ai = 0, touched = false }
@@ -85,7 +85,7 @@ function R:large_insert(now)
 end
 
 function R:typing(now, file)
-  self:file(file).touched = true
+  self:file_record(file).touched = true
   self.large_inserts = {}
   self.typing_count = self.typing_count + 1
   self.last_typing = now
@@ -109,14 +109,14 @@ local function lines_added(file, now, lines)
 end
 
 function R:rebase(file, lines, now)
-  local seen = self:file(file)
+  local seen = self:file_record(file)
   seen.lines, seen.looked = lines, now
 end
 
 function R:note(kind, now, file, lines)
   self:update_ai(now)
   local present = since(self.last_input, now) <= (PRESENT_BY_KIND[kind] or PRESENT)
-  local seen = self:file(file)
+  local seen = self:file_record(file)
   local added = lines_added(seen, now, lines)
   self:rebase(file, lines, now)
   if self.ai then
@@ -189,7 +189,7 @@ function R:heartbeat(now, snap, is_save)
   beat.time = now
   beat.is_write = is_save
   beat.category = self:category()
-  local file = self:file(snap.entity)
+  local file = self:file_record(snap.entity)
   beat.human_line_changes = file.touched and file.human or 0
   beat.ai_line_changes = file.ai
   file.human, file.ai, file.touched = 0, 0, false
