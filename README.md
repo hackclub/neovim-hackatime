@@ -4,6 +4,8 @@ This plugin records the time you spend coding in NeoVim and sends it to [Hackati
 
 You need NeoVim 0.10 or newer, on Windows, macOS or Linux. Run `nvim --version` to see which one you have.
 
+If you use NeoVim inside VS Code, with the vscode-neovim extension, use the [Hackatime extension for VS Code](https://marketplace.visualstudio.com/items?itemName=hackatime.hackatime-time-tracker). This plugin records nothing there.
+
 ## Install
 
 ### 1. Remove the old plugin
@@ -51,12 +53,12 @@ If `hackatime-cli` is already on your PATH (the folders your system searches for
 
 ## Check that it works
 
-Edit and save a file, then run these in NeoVim:
+Keep working on a file for a few minutes, then run these in NeoVim:
 
 - `:HackatimeToday` shows your coding time today.
 - `:HackatimeInfo` shows the versions, whether your API key was found, when the last upload was, and the reason if nothing is being recorded. It doesn't show the key itself.
 
-New time can take a few minutes to show up. The uploader waits up to 2 minutes between uploads and keeps new time on your computer until then. That can be the case even when `:HackatimeInfo` shows that the last upload went well.
+The uploader sends your time at most every 2 minutes, and only while you're active. In between, it keeps new time on your computer, even when `:HackatimeInfo` shows that the last upload went well. What is left when you stop goes out the next time you use NeoVim.
 
 ## Settings
 
@@ -124,6 +126,8 @@ function() return require("hackatime").status() end
 
 The uploader has its own settings for hiding things such as file names, branch names and imports. They go in `.wakatime.cfg` too and are listed in the [uploader's guide](https://github.com/hackclub/hackatime-cli/blob/develop/USAGE.md).
 
+If you want your time to count for a Hack Club program, leave `hide_file_names` and `hide_project_names` off. Programs don't accept hidden names. Hackatime's [privacy page](https://hackatime.hackclub.com/docs/configuration/privacy) says more about these settings.
+
 ### Error reports
 
 If the uploader crashes, or finds that the time it saved on your computer is damaged, it sends an error report to Hackatime. The report can include file paths and part of the uploader's log.
@@ -141,6 +145,8 @@ The one exception is `debug = true`: [error reports](#error-reports) can then in
 ## AI chat logs
 
 This is on by default. AI coding tools such as Claude Code and Codex keep logs of your chats on your computer. When the uploader sends your time, it reads those logs to find out when AI worked on your files, and marks that time as AI coding.
+
+Your own time in the same project can be marked as AI coding too, if you were only reading or moving around while an AI tool was working.
 
 It covers AI tools you use outside NeoVim as well, in any project. On Windows, that includes tools inside WSL (Linux running inside Windows) while WSL is running.
 
@@ -164,6 +170,8 @@ There are two ways to turn it off:
   sync_ai_disabled = true
   ```
 
+When it is off, the uploader doesn't send the time this plugin marked as AI coding either.
+
 If you turn it off and later on again, the uploader carries on from where it stopped, so AI activity from the time in between is sent too.
 
 An old `wakatime-cli` may ignore `ai_transcripts = false` and still read the logs. Update it, or use `hackatime-cli`.
@@ -172,11 +180,12 @@ An old `wakatime-cli` may ignore `ai_transcripts = false` and still read the log
 
 Start with `:HackatimeInfo`. It covers most problems.
 
-- New time isn't showing: wait a few minutes, as explained in [Check that it works](#check-that-it-works).
+- New time isn't showing: keep working for a few minutes, then run `:HackatimeToday` again. [Check that it works](#check-that-it-works) explains why.
 - No API key was found, or it was rejected: go through https://hackatime.hackclub.com/setup again. It replaces your `.wakatime.cfg`, see [step 2](#2-get-your-api-key-set-up). Time recorded in the meantime is kept on your computer and goes out with a later upload.
 - You were offline: your time is kept the same way and sent once you're back online. The very first start does need internet, because the uploader has to be downloaded before it can keep anything.
 - Nothing is recorded: check that `wakatime/vim-wakatime` is gone from your plugins and that `.wakatime.cfg` doesn't say `disabled = true`. Only real files count, so a new buffer needs a name first (`:w name.txt`).
-- The uploader could not be installed: check your internet connection and the tools listed under [The uploader](#the-uploader), wait 10 minutes and restart NeoVim.
+- The uploader could not be installed: check your internet connection and the tools listed under [The uploader](#the-uploader). The plugin tries again about every 10 minutes while NeoVim is open.
+- The uploader is there but can't be started or run: something on your computer may be blocking it, such as antivirus or a rule set by your school. If you have a copy of `hackatime-cli` in a folder where programs may run, set `cli_path` to it, as shown in [Settings](#settings).
 
 Still stuck? [Open an issue](https://github.com/wally-hc/neovim-hackatime/issues) and paste what `:HackatimeInfo` says. It can include folder paths, so take your name out of them if you'd rather not share it.
 
