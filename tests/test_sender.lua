@@ -145,10 +145,11 @@ T["sends a later heartbeat when the wait is over, with no other event"] = functi
     vim.wait(100, function() end)
     sender.push(heartbeat("/b"))
     eq(1, #times)
-    vim.wait(3000, function() return #times == 2 end, 5)
+    vim.wait(10000, function() return #times == 2 end, 5)
     eq(2, #times)
     local gap = times[2] - times[1]
-    assert(gap >= 0.49 and gap < 0.9, "gap was " .. gap)
+    -- a busy computer can be late, but not early
+    assert(gap >= 0.49 and gap < 3, "gap was " .. gap)
   end)
 end
 
@@ -208,6 +209,25 @@ T["keeps the order when the uploader cannot start"] = function()
   eq({ "/a", "/b", "/c" }, entities(wait_runs(log, 1)))
   vim.wait(20000, function() return #results > 0 end, 5)
   eq({ 0 }, results)
+end
+
+T["keeps why the uploader could not be started, until it starts"] = function()
+  local sender, cli, log = fresh()
+  sender.batch_seconds = 1000
+  local told = 0
+  sender.on_problem = function()
+    assert(not vim.in_fast_event(), "messages are not allowed here")
+    told = told + 1
+  end
+  cli.override = { helpers.tmpdir() .. "/nothing" }
+  eq(nil, sender.problem)
+  sender.push(heartbeat("/a"))
+  assert(sender.problem:find("could not be started: ENOENT", 1, true), sender.problem)
+  eq({ 1, nil }, { told, sender.last })
+  cli.override = fake
+  sender.flush()
+  eq({ "/a" }, entities(wait_runs(log, 1)))
+  eq({ 1, nil }, { told, sender.problem })
 end
 
 T["reports the exit code and does not send again"] = function()

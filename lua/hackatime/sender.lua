@@ -7,6 +7,8 @@ local M = {
   batch_seconds = 30,
   last = nil, -- { code, time } of the last upload that ended
   on_result = function(code) end,
+  problem = nil, -- why the uploader could not be started last time, for :HackatimeInfo
+  on_problem = function() end,
 }
 
 local windows = vim.fn.has("win32") == 1
@@ -93,8 +95,8 @@ local function start(found, batch, quitting)
   local stdin = not fd and uv.new_pipe() or nil
   -- on Windows, programs started by a detached uploader open visible windows
   local detached = quitting or not windows
-  local process
-  process = uv.spawn(found.cmd[1], {
+  local process, problem
+  process, problem = uv.spawn(found.cmd[1], {
     args = vim.list_extend(vim.list_slice(found.cmd, 2), args),
     stdio = { fd or stdin },
     env = quitting and quit_environment() or nil,
@@ -117,8 +119,11 @@ local function start(found, batch, quitting)
   end
   if not process then
     close(stdin)
+    M.problem = ("The uploader could not be started: %s."):format(tostring(problem))
+    M.on_problem()
     return false
   end
+  M.problem = nil
   if not detached or (stdin and text) then
     table.insert(sending, batch)
   end
