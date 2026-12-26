@@ -166,6 +166,14 @@ T["gives wakatime-cli the server address unless the config has one"] = function(
   eq(nil, value(cli.args(wakatime, { heartbeat() }), "--api-url"))
 end
 
+T["server_flags has the address only for wakatime-cli without one"] = function()
+  local cli = fresh()
+  eq({ "--api-url", cli.server }, cli.server_flags(wakatime))
+  eq({}, cli.server_flags(hackatime))
+  helpers.write(uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg", "[settings]\napi_url = https://example.test/api\n")
+  eq({}, cli.server_flags(wakatime))
+end
+
 T["never passes the API key"] = function()
   local cli = fresh()
   helpers.write(uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg", "[settings]\napi_key = not-a-real-key\n")

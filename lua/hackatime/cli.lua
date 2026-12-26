@@ -192,6 +192,14 @@ function M.check(found, done)
   end
 end
 
+-- wakatime-cli needs the server address, as its own default is another server
+function M.server_flags(found)
+  if found.flavor == "wakatime" and not config.get("api_url") then
+    return { "--api-url", M.server }
+  end
+  return {}
+end
+
 local function count(value)
   return value ~= 0 and value or nil
 end
@@ -242,9 +250,7 @@ function M.args(found, heartbeats)
   if first.is_unsaved then
     table.insert(args, "--is-unsaved-entity")
   end
-  if found.flavor == "wakatime" and not config.get("api_url") then
-    add("--api-url", M.server)
-  end
+  vim.list_extend(args, M.server_flags(found))
   if not ai_logs.ready() and M.supports(found, "--sync-ai-disabled") then
     table.insert(args, "--sync-ai-disabled")
   end
