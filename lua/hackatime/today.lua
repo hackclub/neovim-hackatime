@@ -1,5 +1,5 @@
 local cli = require("hackatime.cli")
-local config = require("hackatime.config")
+local install = require("hackatime.install")
 local messages = require("hackatime.messages")
 local log, seconds, show = messages.log, messages.seconds, messages.show
 
@@ -36,10 +36,7 @@ local function look_up_today(done)
   end
   local found = cli.find()
   local args = { "--today", "--plugin", cli.plugin() }
-  -- its own default is another server
-  if found and found.flavor == "wakatime" and not config.get("api_url") then
-    vim.list_extend(args, { "--api-url", cli.server })
-  end
+  vim.list_extend(args, found and cli.server_flags(found) or {})
   waiting = { done }
   local started = M.ask(found, args, function(code, text)
     local answers = waiting
@@ -111,7 +108,9 @@ function M.show()
       show(("Hackatime: could not get today's time (code %d). Run :HackatimeInfo for details."):format(code), WARN)
     end
   end)
-  if not started then
+  if not started and install.downloading and not cli.find() then
+    show("Hackatime: its uploader is still being downloaded. Try again in a minute.", WARN)
+  elseif not started then
     show("Hackatime: could not run its uploader. Run :HackatimeInfo for details.", WARN)
   end
 end

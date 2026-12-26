@@ -6,6 +6,10 @@ local uv = vim.uv
 local M = {
   base_url = "https://github.com/hackclub/hackatime-cli/releases/latest/download",
   last_error = nil, -- the text of the last unexpected error, for help requests
+  downloading = false, -- whether this NeoVim is installing or updating right now
+  -- how many seconds to wait before another try, if there is no uploader:
+  lock_wait = 60, -- while another NeoVim seems to be installing it
+  failure_wait = 10 * 60 + 5, -- after a failure, a little longer than retry_seconds
 }
 
 local windows = vim.fn.has("win32") == 1
@@ -27,23 +31,38 @@ end
 
 -- Runs work as a coroutine. It yields a command and its options, and gets the
 -- result back once the program has ended, so NeoVim never waits. It can also
--- yield a number of milliseconds to pause.
+-- yield a number of milliseconds to pause. Gives back a function that stops it
+-- where it is; done is not called then.
 local function start(work, done)
   local thread = coroutine.create(work)
+  local process, cancelled
   local function continue(result)
+    process = nil
+    if cancelled then
+      return
+    end
     local ok, value, opts = coroutine.resume(thread, result)
     if coroutine.status(thread) == "dead" then
       return done(ok, value)
     end
     if type(value) == "number" then
-      vim.defer_fn(continue, value)
-    elseif not pcall(vim.system, value, opts, vim.schedule_wrap(continue)) then
+      return vim.defer_fn(continue, value)
+    end
+    local started
+    started, process = pcall(vim.system, value, opts, vim.schedule_wrap(continue))
+    if not started then
       vim.schedule(function()
         continue({})
       end)
     end
   end
   continue()
+  return function()
+    cancelled = true
+    if process then
+      pcall(process.kill, process, "sigkill")
+    end
+  end
 end
 
 -- gives back what the program printed, or nil and why there is nothing
@@ -307,22 +326,19 @@ local function remember(memory)
   end)
 end
 
--- whether the file that was installed last is still there
-local function installed(memory)
-  local found = cli.find()
-  if not found or not found.managed or found.flavor ~= "hackatime" then
-    return false
-  end
-  local stat = uv.fs_stat(found.cmd[1])
-  return stat ~= nil and stat.size == memory.size
+-- whether the file that was installed last is still there, also if it cannot be
+-- run: installing the same one again would not help
+local function installed(memory, target)
+  local stat = uv.fs_stat(target)
+  return stat ~= nil and stat.type == "file" and stat.size == memory.size
 end
 
 -- whether it is too early to check, and the last problem if there was one
-local function too_early(memory)
+local function too_early(memory, target)
   if memory.failed and memory.message and within(memory.failed, retry_seconds) then
     return true, memory.message
   end
-  return memory.checked ~= nil and within(memory.checked, check_seconds) and installed(memory)
+  return memory.checked ~= nil and within(memory.checked, check_seconds) and installed(memory, target)
 end
 
 local function same_folder(a, b)
@@ -397,7 +413,7 @@ local function update(name, target, dir, memory)
   local zip = name .. ".zip"
   download(list_name, dir, 45)
   local wanted = listed_checksum(dir .. "/" .. list_name, zip)
-  if wanted == memory.checksum and installed(memory) then
+  if wanted == memory.checksum and installed(memory, target) then
     return { checksum = wanted, size = memory.size, checked = clock.now() }
   end
   download(zip, dir, 300)
@@ -433,6 +449,10 @@ local function safe_text(problem)
   return (place and place .. ": " or "") .. "the rest is not shown because a proxy is set"
 end
 
+local unusable = false -- whether an uploader was installed that cannot be run
+local stopped = false -- whether NeoVim is quitting
+local abandon -- while installing: stops that and tidies up
+
 local function check(callback)
   local home = config.resources()
   if not config.absolute(home) then
@@ -441,17 +461,49 @@ local function check(callback)
     end
     local example = windows and "C:\\Users\\me" or "/home/me"
     local message = "Could not install hackatime-cli: WAKATIME_HOME has to be a full path, like %s."
-    return callback(false, message:format(example))
+    return callback(false, message:format(example), M.failure_wait)
   end
   local lock_path = home .. "/hackatime-nvim.lock"
   local name = ("hackatime-cli-%s-%s"):format(cli.platform())
   local target = home .. "/" .. name .. extension
-  local lock, dir, memory
+  local lock, dir, memory, held, cancel
   M.last_error = nil
 
-  start(function()
+  -- each part on its own, so the lock goes in any case
+  local function tidy_up()
+    M.downloading = false
+    abandon = nil
+    if dir then
+      pcall(function()
+        if put_back(dir, target) then
+          vim.fn.delete(dir, "rf")
+        end
+      end)
+    end
+    if lock then
+      pcall(drop_lock, lock_path, lock)
+    end
+  end
+
+  abandon = function()
+    if cancel then
+      cancel()
+    end
+    tidy_up()
+  end
+
+  cancel = start(function()
     memory = recall()
-    local early, problem = too_early(memory)
+    if not cli.find() then
+      if installed(memory, target) then
+        -- it may only have lost its permission to run
+        uv.fs_chmod(target, 493)
+      end
+      if unusable and not cli.find() then
+        return
+      end
+    end
+    local early, problem = too_early(memory, target)
     if early then
       return problem
     end
@@ -460,11 +512,13 @@ local function check(callback)
     end
     lock = take_lock(lock_path)
     if not lock then
+      held = true
       return
     end
+    M.downloading = true
     -- another NeoVim may have finished just now
     memory = recall()
-    early, problem = too_early(memory)
+    early, problem = too_early(memory, target)
     if early then
       return problem
     end
@@ -486,27 +540,23 @@ local function check(callback)
       M.last_error = clean and text or "An error that cannot be shown"
       problem = "Could not install hackatime-cli, something unexpected went wrong."
     end
-    -- each part on its own, so the lock goes and the answer comes in any case
     if not ok and lock then
       pcall(function()
         memory.failed, memory.message = clock.now(), problem
         remember(memory)
       end)
     end
-    if dir then
-      pcall(function()
-        if put_back(dir, target) then
-          vim.fn.delete(dir, "rf")
-        end
-      end)
-    end
-    if lock then
-      pcall(drop_lock, lock_path, lock)
-    end
+    tidy_up()
     -- any uploader that is there still works
     local looked, found = pcall(cli.find)
+    if looked and not found and held then
+      problem = "another NeoVim seems to be installing the uploader. Trying again in a minute."
+    elseif looked and not found and not problem then
+      unusable = true
+      problem = "hackatime-cli was installed, but it cannot be run from " .. vim.fn.fnamemodify(home, ":~") .. "."
+    end
     if problem and not (looked and found) then
-      callback(false, problem)
+      callback(false, problem, held and M.lock_wait or M.failure_wait)
     else
       callback(true)
     end
@@ -514,9 +564,13 @@ local function check(callback)
 end
 
 -- Installs or updates the uploader in the background. Calls callback(true) when
--- there is nothing to complain about, else callback(false, message).
+-- there is nothing to complain about, else callback(false, message, seconds):
+-- another try can help after that many seconds.
 function M.ensure(callback)
   vim.schedule(function()
+    if stopped then
+      return
+    end
     if config.options.cli_path then
       return callback(true)
     end
@@ -525,13 +579,22 @@ function M.ensure(callback)
       if found then
         return callback(true)
       end
-      return callback(false, "wakatime-cli was not found. It is not downloaded for you, please install it by hand.")
+      local message = "wakatime-cli was not found. It is not downloaded for you, please install it by hand."
+      return callback(false, message, M.failure_wait)
     end
     if found and not found.managed and found.flavor == "hackatime" then
       return callback(true)
     end
     check(callback)
   end)
+end
+
+-- for when NeoVim quits, so that the next one does not find a lock nobody holds
+function M.stop()
+  stopped = true
+  if abandon then
+    abandon()
+  end
 end
 
 return M

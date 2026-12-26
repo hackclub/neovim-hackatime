@@ -135,7 +135,8 @@ local function setup()
   return s
 end
 
--- runs ensure to its end; gives back what it answered and the programs it ran.
+-- runs ensure to its end; gives back its first two answers, the programs it ran
+-- and its last answer.
 -- instead(cmd) may return a result to use in place of running the program.
 local function ensure(s, instead)
   local answers, ran = {}, {}
@@ -161,7 +162,7 @@ local function ensure(s, instead)
   assert(ok, err)
   eq(1, #answers)
   eq(false, answers[1].fast)
-  return answers[1][1], answers[1][2], ran
+  return answers[1][1], answers[1][2], ran, answers[1][3]
 end
 
 local function fetched(ran, name)
@@ -496,11 +497,160 @@ T["leaves it to another NeoVim that holds the lock"] = function()
   local s = setup()
   s.release:put("one")
   vim.fn.mkdir(s.lock, "p")
-  local ok, _, ran = ensure(s)
-  eq(true, ok)
-  eq(0, #ran)
+  local ok, message, ran, seconds = ensure(s)
+  eq(false, ok)
+  has(message, "another NeoVim seems to be installing the uploader")
+  eq({ 0, 60 }, { #ran, seconds })
   eq({ "hackatime-nvim.lock" }, contents(s.home))
   eq(nil, uv.fs_stat(s.memory))
+  -- the same session installs it once the lock is gone
+  assert(uv.fs_rmdir(s.lock))
+  eq(true, (ensure(s)))
+  eq("one", read(s.target))
+  -- during an update by another NeoVim there is nothing to complain about
+  vim.fn.mkdir(s.lock, "p")
+  s.later(5 * hour)
+  age(s.lock, -5 * hour)
+  ok, message, ran = ensure(s)
+  eq({ true }, { ok, message })
+  eq(0, #ran)
+end
+
+T["installs in the same session once a lock left by nobody is old"] = function()
+  local s = setup()
+  s.release:put("one")
+  vim.fn.mkdir(s.lock, "p")
+  eq(false, (ensure(s)))
+  s.later(11 * 60)
+  eq(true, (ensure(s)))
+  eq("one", read(s.target))
+  eq({ s.name .. ext }, contents(s.home))
+end
+
+-- a computer that does not let the uploader run
+local function not_runnable(s)
+  s.cli.find = function() end
+end
+
+T["says so when the uploader cannot be run, and does not install it again"] = function()
+  local s = setup()
+  s.release:put("one")
+  not_runnable(s)
+  local ok, message, ran, seconds = ensure(s)
+  eq(false, ok)
+  has(message, "hackatime-cli was installed, but it cannot be run from ")
+  eq({ 1, 605 }, { fetched(ran, s.name .. ".zip"), seconds })
+  local function try(runs)
+    local done, again, now = ensure(s)
+    eq({ false, message, runs, 0 }, { done, again, #now, fetched(now, s.name .. ".zip") })
+  end
+  local function next_session()
+    package.loaded["hackatime.install"] = nil
+    s.install = require("hackatime.install")
+    s.install.base_url = vim.uri_from_fname(s.release.dir)
+  end
+  next_session()
+  try(0)
+  -- later it looks for a newer release, but only at the list
+  s.later(5 * hour)
+  next_session()
+  try(1)
+  -- nothing in the same session, even if a virus scanner took the file away
+  assert(uv.fs_unlink(s.target))
+  s.later(5 * hour)
+  try(0)
+end
+
+T["a file that lost its permission to run gets it back"] = function()
+  if win then
+    return
+  end
+  local s = setup()
+  s.release:put("one")
+  eq(true, (ensure(s)))
+  assert(uv.fs_chmod(s.target, 420))
+  eq(nil, s.cli.find())
+  local ok, _, ran = ensure(s)
+  eq({ true, 0 }, { ok, #ran })
+  eq(true, s.cli.find() ~= nil)
+end
+
+-- calls stop() while the zip is being downloaded; more() runs just before it
+local function stop_halfway(s, more)
+  local answered, running, during = false, nil, nil
+  vim.system = function(cmd, opts, on_exit)
+    if not vim.endswith(cmd[#cmd], ".zip") then
+      return system(cmd, opts, on_exit)
+    end
+    -- a program that would go on for a minute
+    running = system({ vim.v.progpath, "--headless", "--clean", "-l", s.sleeper }, opts, on_exit)
+    during = { s.install.downloading, contents(s.home) }
+    return running
+  end
+  local ok, err = pcall(function()
+    s.install.ensure(function() answered = true end)
+    assert(vim.wait(20000, function() return running end, 5), "no download")
+    eq(true, during[1])
+    eq({ 2, "hackatime-nvim.lock" }, { #during[2], during[2][2] })
+    if more then
+      more()
+    end
+    s.install.stop()
+    eq(false, s.install.downloading)
+    assert(vim.wait(5000, function() return running:is_closing() end, 5), "the download goes on")
+    -- neither the end of the download nor another call does anything now
+    s.install.ensure(function() answered = true end)
+    vim.wait(100, function() end)
+    eq(false, answered)
+  end)
+  vim.system = system
+  assert(ok, err)
+end
+
+T["quitting halfway leaves nothing in the way of the next NeoVim"] = function()
+  local s = setup()
+  s.sleeper = helpers.tmpdir() .. "/sleep.lua"
+  helpers.write(s.sleeper, "vim.uv.sleep(60000)")
+  s.release:put("one")
+  stop_halfway(s)
+  eq(nil, uv.fs_stat(s.lock))
+  eq(nil, uv.fs_stat(s.memory))
+  if not win then
+    -- on Windows the folder can stay until the stopped program is really gone
+    eq({}, contents(s.home))
+  end
+  package.loaded["hackatime.install"] = nil
+  s.install = require("hackatime.install")
+  s.install.base_url = vim.uri_from_fname(s.release.dir)
+  eq(true, (ensure(s)))
+  eq("one", read(s.target))
+end
+
+T["quitting halfway leaves the lock of another NeoVim alone"] = function()
+  local s = setup()
+  s.sleeper = helpers.tmpdir() .. "/sleep.lua"
+  helpers.write(s.sleeper, "vim.uv.sleep(60000)")
+  s.release:put("one")
+  stop_halfway(s, function()
+    assert(uv.fs_rmdir(s.lock))
+    uv.sleep(20)
+    assert(uv.fs_mkdir(s.lock, 448))
+    assert(uv.fs_mkdir(s.home .. "/hackatime-nvim-tmp-aB3dE6", 448))
+  end)
+  eq("directory", uv.fs_stat(s.lock).type)
+  eq("directory", uv.fs_stat(s.home .. "/hackatime-nvim-tmp-aB3dE6").type)
+end
+
+T["is downloading only while it installs"] = function()
+  local s = setup()
+  s.release:put("one")
+  local seen = {}
+  eq(false, s.install.downloading)
+  eq(true, (ensure(s, function()
+    seen[#seen + 1] = s.install.downloading
+  end)))
+  eq(false, vim.tbl_contains(seen, false))
+  eq(false, s.install.downloading)
 end
 
 T["takes over a lock that is 11 minutes old"] = function()
@@ -1091,9 +1241,16 @@ for round = 1, rounds do
     uv.sleep(0)
   end
   local answers = {}
-  install.ensure(function(ok, message)
-    answers[#answers + 1] = { ok = ok, message = message }
-  end)
+  local function try()
+    install.ensure(function(ok, message, seconds)
+      if seconds == 60 then
+        -- the other one is at it
+        return vim.defer_fn(try, 5)
+      end
+      answers[#answers + 1] = { ok = ok, message = message }
+    end)
+  end
+  try()
   vim.wait(60000, function()
     return #answers > 0
   end, 1)
@@ -1143,6 +1300,108 @@ local function together(rounds, prepare)
     downloads[round] = a[round].downloads + b[round].downloads
   end
   return downloads
+end
+
+-- A NeoVim without an uploader that runs the plugin and has one heartbeat to send.
+-- Elsewhere than on Windows, the uploader it can install works.
+local function session(s, before)
+  local tests = root .. "/tests"
+  s.release:put(("#!/bin/sh\nexec '%s' -l '%s/fake_cli.lua' \"$@\"\n"):format(vim.v.progpath, tests))
+  local c = helpers.child({ setup = false })
+  c.lua([[
+    local base_url, before = ...
+    require("hackatime.cli").override = nil
+    assert(require("hackatime.config").get("api_url") == "http://127.0.0.1:9", "not a safe address")
+    assert(not require("hackatime.cli").find(), "there is an uploader already")
+    shown = {}
+    vim.notify = function(text) shown[#shown + 1] = text end
+    require("hackatime.messages").message_seconds = 0.01
+    -- the age of the lock is judged by the real time
+    passed = 0
+    require("hackatime.clock").now = function() return vim.uv.gettimeofday() + passed end
+    install = require("hackatime.install")
+    install.base_url, install.lock_wait, install.failure_wait = base_url, 0.05, 0.05
+    tries = 0
+    local ensure = install.ensure
+    install.ensure = function(...) tries = tries + 1; ensure(...) end
+    loadstring(before)()
+    child.setup()
+  ]], s.install.base_url, before or "")
+  function c.wait(code)
+    assert(helpers.wait(30, function() return c.lua("return " .. code) end), "waited too long for: " .. code)
+  end
+  function c.installed()
+    c.wait([[require("hackatime.cli").find() ~= nil]])
+    local tries = c.lua("return tries")
+    eq({ s.name .. ext }, vim.tbl_filter(function(name) return name:find("^hackatime") ~= nil end, contents(s.home)))
+    if not win then
+      c.wait([[require("hackatime.sender").last]])
+      eq("a.txt", c.beats()[1].name)
+    end
+    -- and that was the last try
+    uv.sleep(200)
+    eq(tries, c.lua("return tries"))
+  end
+  return c
+end
+
+local held = "Hackatime: another NeoVim seems to be installing the uploader. Trying again in a minute."
+
+T["a session installs the uploader itself once a lock is let go or old"] = function()
+  for _, ending in ipairs({ "let go", "old" }) do
+    local s = setup()
+    vim.fn.delete(s.home, "rf")
+    vim.fn.mkdir(s.lock, "p")
+    local c = session(s)
+    c.wait("tries > 3")
+    eq({ held }, c.lua("return shown"))
+    has(table.concat(c.lua([[return require("hackatime.ui").info()]]), "\n"), "another NeoVim seems to be installing")
+    eq(nil, uv.fs_stat(c.log))
+    if ending == "old" then
+      c.lua("passed = 11 * 60")
+    else
+      assert(uv.fs_rmdir(s.lock))
+    end
+    c.installed()
+    if not win then
+      eq({ held }, c.lua("return shown"))
+    end
+    c.quit()
+  end
+end
+
+T["a session installs the uploader itself once the download works"] = function()
+  local s = setup()
+  local list = s.release.dir .. "/checksums_sha256.txt"
+  local c = session(s, ([[os.rename(%q, %q)]]):format(list, list .. ".away"))
+  c.wait("tries > 3")
+  eq({ "Hackatime: could not install its uploader (download). Run :HackatimeInfo for details." }, c.lua("return shown"))
+  assert(uv.fs_rename(list .. ".away", list))
+  c.lua("passed = 601")
+  c.installed()
+end
+
+T["a session does not try again while it is blocked, or once NeoVim quits"] = function()
+  local s = setup()
+  vim.fn.mkdir(s.lock, "p")
+  local c = session(s)
+  c.wait("tries > 1")
+  c.lua("vim.g.vscode = 1; blocked_at = tries")
+  uv.sleep(300)
+  eq(true, c.lua("return tries == blocked_at"))
+  c.lua("vim.g.vscode = nil")
+  c.wait("tries > blocked_at")
+  local out = c.dir .. "/tries"
+  c.lua([[
+    local out = ...
+    vim.api.nvim_create_autocmd("VimLeave", { callback = function()
+      local before = tries
+      vim.wait(300, function() end)
+      vim.fn.writefile({ tries - before }, out)
+    end })
+  ]], out)
+  c.quit()
+  eq("0", vim.fn.readfile(out)[1])
 end
 
 T["two NeoVims at once install it once"] = function()

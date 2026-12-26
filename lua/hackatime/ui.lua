@@ -24,7 +24,8 @@ local results = {
   [112] = "saved for later, Hackatime asked to wait a bit",
 }
 
-local install_problem
+local install_problem -- why there is no uploader
+local install_timer -- for the next try, only while there is no uploader
 
 local function tell_config()
   M.once("config", messages.unreadable())
@@ -35,20 +36,50 @@ local function tell_key()
   M.once(id, text)
 end
 
-local function begin()
-  if not config.has_key() and not config.get("import_cfg") then
-    tell_key()
-  end
-  install.ensure(function(ok, problem)
+local get_uploader
+
+local function get_uploader_later(seconds)
+  install_timer = install_timer or uv.new_timer()
+  install_timer:start(math.floor(seconds * 1000), 0, vim.schedule_wrap(function()
+    if reason() then
+      get_uploader_later(seconds)
+    else
+      get_uploader()
+    end
+  end))
+end
+
+function get_uploader()
+  install.ensure(function(ok, problem, seconds)
     install_problem = not ok and problem or nil
     log(ok and "the uploader is ready" or problem)
     if not ok then
       local step = problem:match("the (%w+) step failed")
       local text = "Hackatime: could not install its uploader (%s). Run :HackatimeInfo for details."
-      M.once("install", step and text:format(step) or "Hackatime: " .. problem)
+      text = step and text:format(step) or "Hackatime: " .. problem
+      M.once(text, text)
+      get_uploader_later(seconds)
     end
     sender.flush()
   end)
+end
+
+local function begin()
+  if not config.has_key() and not config.get("import_cfg") then
+    tell_key()
+  end
+  get_uploader()
+end
+
+local function quitting()
+  if install_timer then
+    install_timer:stop()
+  end
+  install.stop()
+end
+
+local function tell_start_problem()
+  M.once("start", "Hackatime: could not start its uploader. Run :HackatimeInfo for details.")
 end
 
 local ready, begun = false, false
@@ -103,7 +134,7 @@ function M.info()
   local file = config.file()
   local logs = "on"
   if not ai_logs.enabled() then
-    logs = "off"
+    logs = "off, time marked as AI coding is not sent"
   elseif ai_logs.problem then
     logs = "off for now, " .. ai_logs.problem
   end
@@ -116,7 +147,8 @@ function M.info()
   table.insert(lines, "")
   add("Plugin", cli.version)
   add("NeoVim", (tostring(vim.version()):gsub("%+.*", "")))
-  add("Uploader", found and found.flavor .. "-cli" .. (versions[found.cmd[1]] or "") or "not found")
+  local missing = install.downloading and "still being downloaded" or "not found"
+  add("Uploader", found and found.flavor .. "-cli" .. (versions[found.cmd[1]] or "") or missing)
   if found then
     add("Uploader path", short(found.cmd[1]))
   end
@@ -124,7 +156,14 @@ function M.info()
   add("API key found", key)
   add("AI chat logs", logs)
 
-  local problems = { install_problem or "", today.problem or "", install.last_error or "", events.last_error or "" }
+  local problems = {
+    -- not one that is over, or being solved
+    not found and not install.downloading and install_problem or "",
+    sender.problem or "",
+    today.problem or "",
+    install.last_error or "",
+    events.last_error or "",
+  }
   for _, problem in ipairs(problems) do
     if problem ~= "" then
       if lines[#lines]:find("^AI chat") then
@@ -192,6 +231,8 @@ end
 function M.start()
   events.blocked = M.blocked
   sender.on_result = uploaded
+  sender.on_problem = tell_start_problem
+  api.nvim_create_autocmd("VimLeavePre", { callback = quitting })
   log("started, " .. cli.plugin())
   when_ready(function()
     ready = true

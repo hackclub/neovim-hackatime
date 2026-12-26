@@ -214,8 +214,9 @@ function M.child(opts)
   end
   local settings = uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg"
   if not uv.fs_stat(settings) then
-    -- without a key the plugin shows a message
-    M.write(settings, "[settings]\napi_key = test\n")
+    -- without a key the plugin shows a message; the address is nobody's, in case
+    -- a test ever starts a real uploader
+    M.write(settings, "[settings]\napi_key = test\napi_url = http://127.0.0.1:9\n")
   end
   M.write(dir .. "/boot.lua", boot:format(vim.inspect(tests), vim.inspect(opts.options or {}), start)
     .. (opts.setup == false and "" or "local ok, err = pcall(child.setup)\nchild.failed = not ok and err or nil\n"))

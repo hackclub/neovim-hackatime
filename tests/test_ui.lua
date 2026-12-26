@@ -6,7 +6,7 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "
 local old_plugin =
   'Hackatime: not recording. Remove "wakatime/vim-wakatime" from your plugins and restart NeoVim.'
 local no_key = "Hackatime: API key missing or wrong. See https://hackatime.hackclub.com/setup"
-local with_key = "[settings]\napi_key = waka_1234secret\n"
+local with_key = "[settings]\napi_key = waka_1234secret\napi_url = http://127.0.0.1:9\n"
 
 local function config_file()
   return uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg"
@@ -118,6 +118,34 @@ T["does not install anything next to vim-wakatime"] = function()
   })
   c.keys(":e b.txt<CR>")
   eq(0, c.lua("return installs"))
+end
+
+T["records, says and installs nothing inside VS Code or a browser"] = function()
+  local counting = [[
+    installs = 0
+    require("hackatime.install").ensure = function() installs = installs + 1 end
+  ]]
+  for name, why in pairs({
+    vscode = "no, because this is VS Code, use its Hackatime extension",
+    started_by_firenvim = "no, because this is a text box in a browser",
+  }) do
+    -- the old plugin does not matter there
+    local c = open({ before = counting .. "vim.g.loaded_wakatime = 1; vim.g." .. name .. " = true" })
+    c.keys(":e b.txt<CR>")
+    eq({ {}, {}, 0 }, { c.beats(), c.shown(), c.lua("return installs") })
+    has(c.info(), "Recording:     " .. why .. "\n")
+    assert(#("Recording:     " .. why) <= 76, "too long for one line")
+    -- set only after the plugin has started
+    c = open()
+    eq(1, #c.beats())
+    c.lua("vim.g[...] = 1", name)
+    c.keys(":e b.txt<CR>")
+    eq({ 1, {} }, { #c.beats(), c.shown() })
+    has(c.info(), why)
+    c.lua("vim.g[...] = 0", name)
+    c.keys(":e c.txt<CR>")
+    eq(2, #c.beats())
+  end
 end
 
 T["disabled = true: no heartbeats and no message"] = function()
@@ -573,8 +601,63 @@ T["the info keeps why today's time is missing, until it comes"] = function()
   has_not(c.info(), "Could not get today's time")
 end
 
+T["an uploader that cannot be started: one message, and the info says why"] = function()
+  local c = open({ before = [[
+    local cli = require("hackatime.cli")
+    works = cli.override
+    cli.override = { "no-such-program" }
+    -- a computer where AI logs already have a start date
+    vim.fn.writefile(
+      { "[internal]", "ai_logs_last_parsed_at = 2026-01-02T03:04:05Z" },
+      require("hackatime.config").internal_file()
+    )
+  ]] })
+  c.wait("#shown > 0")
+  c.keys(":e b.txt<CR>")
+  c.lua([[require("hackatime.sender").flush()]])
+  eq({ "Hackatime: could not start its uploader. Run :HackatimeInfo for details." }, c.shown())
+  has(c.info(), "Problem:       The uploader could not be started: ENOENT")
+  has(c.info(), "Last upload:   nothing yet")
+  has_not(c.info(), "1234secret")
+  c.lua([[require("hackatime.cli").override = works; require("hackatime.sender").flush()]])
+  eq(2, #c.beats())
+  c.wait([[require("hackatime.sender").last]])
+  has_not(c.info(), "Problem")
+end
+
+T["the info and today's time say that the uploader is being downloaded"] = function()
+  local c = open({ before = [[
+    local cli = require("hackatime.cli")
+    find, cli.find = cli.find, function() end
+    local install = require("hackatime.install")
+    install.ensure = function() install.downloading = true end
+  ]] })
+  c.wait([[require("hackatime.install").downloading]])
+  has(c.info(), "Uploader:      still being downloaded")
+  c.keys(":HackatimeToday<CR>")
+  c.wait("#shown > 0")
+  eq({ "Hackatime: its uploader is still being downloaded. Try again in a minute." }, c.shown())
+  -- an update does not matter to anyone
+  c.lua([[require("hackatime.cli").find = find]])
+  has(c.info(), "Uploader:      hackatime-cli")
+end
+
+T["the info leaves out why there is no uploader once there is one"] = function()
+  local c = open({ before = [[
+    local cli = require("hackatime.cli")
+    find, cli.find = cli.find, function() end
+    require("hackatime.install").ensure = function(done) done(false, "nobody made it", 100) end
+  ]] })
+  c.wait("#shown > 0")
+  eq({ "Hackatime: nobody made it" }, c.shown())
+  has(c.info(), "nobody made it")
+  c.lua([[require("hackatime.cli").find = find]])
+  has_not(c.info(), "nobody made it")
+end
+
 T["the info says when the uploader cannot be started"] = function()
   local c = open({ before = [[
+    require("hackatime.sender").flush = function() end
     require("hackatime.cli").find = function()
       return { cmd = { "no-such-program" }, flavor = "hackatime", managed = false }
     end
@@ -586,7 +669,9 @@ T["the info says when the uploader cannot be started"] = function()
 end
 
 T["AI chat logs can be off in two places"] = function()
-  has(open({ options = { ai_transcripts = false } }).info(), "AI chat logs:  off")
+  local line = "AI chat logs:  off, time marked as AI coding is not sent"
+  has(open({ options = { ai_transcripts = false } }).info(), line)
+  assert(#line <= 76, "too long for one line")
   has(open({ config = with_key .. "sync_ai_disabled = true\n" }).info(), "AI chat logs:  off")
 end
 
@@ -724,7 +809,7 @@ T["today's time is safe to put in a status line"] = function()
 end
 
 T["with wakatime-cli, today's time comes from Hackatime"] = function()
-  local c = open({ options = { cli = "wakatime" } })
+  local c = open({ options = { cli = "wakatime" }, config = "[settings]\napi_key = test\n" })
   c.wait([[require("hackatime.ui").status() ~= ""]])
   local _, args = c.today_runs()
   has(table.concat(args, " "), "--api-url https://hackatime.hackclub.com/api/hackatime/v1")
@@ -933,6 +1018,8 @@ T["loads during startup without starting before the first screen"] = function()
       return lua("return #messages > 0")
     end), "no message came")
     eq({ no_key }, lua("return messages"))
+    -- on Windows the same folder can come with other slashes
+    eq(vim.fs.normalize(lua("return vim.fn.getcwd()")), vim.fs.normalize(lua("return vim.g.hackatime_started_in")))
     eq(false, lua("return early"))
     eq(1, lua("return runs"))
     -- opened by "nvim +HackatimeInfo", before the plugin started
