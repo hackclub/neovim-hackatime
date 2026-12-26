@@ -392,7 +392,36 @@ c = after
         eq(false, ok)
         assert(err:find("'cli'", 1, true), err)
       end
-      eq({ cli = "hackatime", ai_transcripts = true }, config.options)
+      -- the mistake keeps the opt-out next to it
+      eq({ cli = "hackatime", ai_transcripts = false }, config.options)
+    end)
+  end,
+
+  ["a mistake never loses the choice to turn AI logs off"] = function()
+    for label, opts in pairs({
+      ["with another option"] = { ai_transcripts = false, cli_pth = "x" },
+      ["with a wrong type"] = { ai_transcripts = false, cli = 1 },
+      ["as text"] = { ai_transcripts = "false" },
+      ["as a number"] = { ai_transcripts = 0 },
+      ["as vim.NIL"] = { ai_transcripts = vim.NIL },
+    }) do
+      with_options(function()
+        eq({ label, false }, { label, (pcall(config.apply, opts)) })
+        eq({ label, false }, { label, config.options.ai_transcripts })
+        -- as when the plugin starts by itself afterwards, or for another option
+        config.apply()
+        config.apply({ cli = "wakatime" })
+        eq({ label, false }, { label, config.options.ai_transcripts })
+        -- a mistake does not turn them on either; only a correct call does
+        pcall(config.apply, { ai_transcripts = true, cli_pth = "x" })
+        eq({ label, false }, { label, config.options.ai_transcripts })
+        config.apply({ ai_transcripts = true })
+        eq({ label, true }, { label, config.options.ai_transcripts })
+      end)
+    end
+    with_options(function()
+      eq(false, (pcall(config.apply, { cli_pth = "x" })))
+      eq(true, config.options.ai_transcripts)
     end)
   end,
 

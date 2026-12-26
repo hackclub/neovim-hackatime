@@ -10,6 +10,10 @@ local clis = { hackatime = true, wakatime = true }
 function M.apply(opts)
   opts = opts or {}
   assert(type(opts) == "table", "hackatime: options must be a table")
+  -- first of all, so that a mistake in any option cannot leave them on
+  if opts.ai_transcripts ~= nil and opts.ai_transcripts ~= true then
+    M.options.ai_transcripts = false
+  end
   for name, value in pairs(opts) do
     if not types[name] then
       error(("hackatime: unknown option '%s'"):format(tostring(name)), 2)
