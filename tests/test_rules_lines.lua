@@ -255,17 +255,19 @@ end
 
 T["accepting a count works for a file not seen before"] = function()
   local r = new()
-  r:rebase("a.lua", 40)
+  r:rebase("a.lua", 40, 101)
   typed(r, 102, "a.lua", 41)
   eq({ 1, 0 }, sent(r, 102, "a.lua"))
 end
 
-T["accepting a count is a look at the file"] = function()
-  local r = new()
-  opened(r, 100, "a.lua", 10)
-  r:rebase("a.lua", 40, 190)
-  typed(r, 200, "a.lua", 91)
-  eq({ 0, 0 }, sent(r, 200, "a.lua"))
+T["growth over 50 lines within 60 s of accepting a count counts as 0"] = function()
+  for _, case in ipairs({ { after = 10, human = 0 }, { after = 60, human = 0 }, { after = 61, human = 51 } }) do
+    local r = new()
+    opened(r, 100, "a.lua", 10)
+    r:rebase("a.lua", 40, 190)
+    typed(r, 190 + case.after, "a.lua", 91)
+    eq({ case.human, 0 }, sent(r, 190 + case.after, "a.lua"))
+  end
 end
 
 T["a dropped save keeps the lines and the typing"] = function()
@@ -499,6 +501,24 @@ T["a save turns AI off after its lines are counted"] = function()
   eq(true, r:note("save", 100, "a.lua", 18))
   eq(false, r:is_ai())
   eq({ 0, 8 }, sent(r, 100, "a.lua", true))
+end
+
+T["a save soon after typing still finds AI on"] = function()
+  local r = new()
+  opened(r, 99, "a.lua", 10)
+  turn_ai_on(r, 100)
+  r:note("text", 100, "a.lua", 18)
+  eq({ 0, 8, "ai coding" }, sent(r, 100, "a.lua"))
+  typed(r, 101, "a.lua", 19)
+  typed(r, 101.25, "a.lua", 20)
+  r:note("move", 101.75, "a.lua", 20)
+  eq(true, r:is_ai())
+  eq(true, r:note("save", 101.75, "a.lua", 20))
+  eq(false, r:is_ai())
+  eq({ 0, 2 }, sent(r, 101.75, "a.lua", true))
+  eq(nil, decide(r, 101.8, "a.lua"))
+  eq(nil, decide(r, 103, "a.lua"))
+  eq(false, r:is_ai())
 end
 
 T["a file switch turns AI off after its lines are counted"] = function()
