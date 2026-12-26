@@ -39,16 +39,9 @@ function M.platform()
   return systems[os] or os, machines[arch] or arch
 end
 
-local function absolute(path)
-  if windows then
-    return path:match("^%a:[/\\]") ~= nil or path:match("^[/\\][/\\]") ~= nil
-  end
-  return path:sub(1, 1) == "/"
-end
-
 local function runnable(path)
   -- any other path could lead to a program in the opened project
-  if not absolute(path) then
+  if not config.absolute(path) then
     return nil
   end
   -- Windows would run .bat and .cmd files through a shell
@@ -66,7 +59,7 @@ local looked = {}
 
 -- exepath alone takes too long on Windows, and there it can also pick a
 -- program from the working folder, so each folder on the PATH is tried here
-local function on_path(name)
+function M.on_path(name)
   local path = uv.os_getenv("PATH", 131072) or ""
   local last, now = looked[name], uv.hrtime()
   if last and last.path == path and now - last.time < 5e9 then
@@ -98,7 +91,7 @@ function M.find()
   end
   local os, arch = M.platform()
   for _, kind in ipairs({ flavor, flavor == "hackatime" and "wakatime" or "hackatime" }) do
-    local exe = on_path(kind .. "-cli")
+    local exe = M.on_path(kind .. "-cli")
     if exe then
       return { cmd = { exe }, flavor = kind, managed = false }
     end

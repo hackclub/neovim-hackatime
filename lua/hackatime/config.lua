@@ -53,7 +53,7 @@ function M.resources()
   return M.home() .. "/.wakatime"
 end
 
-local function absolute(path)
+function M.absolute(path)
   if vim.fn.has("win32") == 1 then
     return path:match("^%a:[/\\]") ~= nil or path:match("^[/\\][/\\]") ~= nil
   end
@@ -71,7 +71,7 @@ function M.file()
     return own
   end
   local xdg = env("XDG_CONFIG_HOME")
-  if not (xdg and absolute(xdg)) then
+  if not (xdg and M.absolute(xdg)) then
     xdg = M.home() .. "/.config"
   end
   local other = xdg .. "/wakatime/wakatime.cfg"
