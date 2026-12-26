@@ -4,7 +4,6 @@ local uv = vim.uv
 local eq = h.eq
 local windows = vim.fn.has("win32") == 1
 
--- runs a test with its own folder, then puts the editor back as it was
 local function case(fn)
   return function()
     local cwd = vim.fn.getcwd()
@@ -32,7 +31,6 @@ local function buffer(dir, lines)
   vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
 end
 
--- the snapshot taken right after these keys, still in the mode they lead to
 local function after(keys, change)
   local snap
   _G.hackatime_test = function()
@@ -70,7 +68,6 @@ local function fake_home(dir)
   uv.os_setenv("USERPROFILE", dir)
 end
 
--- swaps functions in a table while fn runs
 local function with(target, stubs, fn)
   local real = {}
   for name, stub in pairs(stubs) do
@@ -150,7 +147,6 @@ return {
     eq({ 2, 4 }, at("5G$v2G0ll"))
     eq({ 5, 3 }, at("5G0llv$"))
     eq({ 5, 3 }, at("5G$v0ll"))
-    -- from the line break of line 1, down to line 3
     eq({ 1, 4 }, at("1G0v$oj"))
   end),
 
@@ -510,7 +506,6 @@ return {
     if not windows then
       return
     end
-    -- nothing here may reach for a real server
     local function share_project(cwd)
       local result
       with(uv, {
@@ -559,7 +554,6 @@ return {
     h.write(vim.fs.dirname(c.dir) .. "/out.txt", "one\n")
     c.keys(":e ../../../out.txt<CR>")
     eq({ "a.txt work", "b.txt work", "c.txt work", "out.txt -" }, projects(1))
-    -- without it, the working folder of now is what counts
     c.lua("vim.o.autochdir = false")
     c.lua("vim.cmd.cd(vim.fn.fnameescape(...))", c.dir .. "/src")
     c.keys(":e deep/c.txt<CR>")

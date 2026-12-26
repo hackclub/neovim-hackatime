@@ -1,27 +1,25 @@
 local config = require("hackatime.config")
 local uv = vim.uv
 local M = {
-  write_seconds = 5, -- how long an upload waits for a write
-  hung_seconds = 30, -- after how long a write may be stopped
+  write_seconds = 5,
+  hung_seconds = 30,
   retry_seconds = 600,
-  problem = nil, -- why AI logs are left out, for :HackatimeInfo
+  problem = nil,
 }
 
 local key = "ai_logs_last_parsed_at"
-local released = 1796083200 -- 2026-12-01; an earlier time means the clock is wrong
-local writing = {} -- the writes that have not ended yet, and when each began
-local tried -- the last write that did not work: { target, time }
+local released = 1796083200
+local writing = {}
+local tried
 
 function M.enabled()
   return config.options.ai_transcripts and not config.flag("sync_ai_disabled", false)
 end
 
--- without a start date the uploader would go back to before the plugin was installed
 function M.ready()
   return M.enabled() and config.internal(key) ~= nil
 end
 
--- true when a date can be written: the file has none, and can be read
 local function missing()
   local date, unreadable = config.internal(key)
   M.problem = unreadable and "could not read the start date" or nil
@@ -35,8 +33,6 @@ local function seconds()
   return uv.hrtime() / 1e9
 end
 
--- Stops only a write that hung. Any other is left to finish, also after NeoVim:
--- the uploader empties the file before it fills it again, which can be slow.
 function M.stop()
   for process, began in pairs(writing) do
     if seconds() - began >= M.hung_seconds then
@@ -50,7 +46,6 @@ local function target(found)
   return config.internal_file() .. "\0" .. table.concat(found.cmd, "\0")
 end
 
--- the uploader does the writing, as it has a lock on the file
 local function write(found, now, done)
   M.stop()
   tried = { target = target(found), time = seconds() }
@@ -76,7 +71,7 @@ local function write(found, now, done)
       "--config-write", key .. "=" .. date,
     }),
     hide = true,
-    detached = true, -- on Windows it would end with NeoVim; it starts no programs of its own
+    detached = true,
   }, function()
     process:close()
     writing[process] = nil
@@ -90,7 +85,6 @@ local function write(found, now, done)
   end
 end
 
--- makes sure there is a start date, in the background if it has to be written, then calls done
 function M.prepare(found, done)
   if not M.enabled() then
     M.problem = nil
@@ -103,7 +97,6 @@ function M.prepare(found, done)
     M.problem = "could not record a start date"
     return done()
   end
-  -- a file that is just being saved looks empty for a moment
   vim.defer_fn(function()
     if vim.v.exiting ~= vim.NIL or not missing() then
       return done()

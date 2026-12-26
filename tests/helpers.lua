@@ -22,7 +22,6 @@ function M.write(path, text)
   assert(uv.fs_close(fd))
 end
 
--- removes every folder handed out by tmpdir
 function M.cleanup()
   for _, dir in ipairs(made) do
     vim.fn.delete(dir, "rf")
@@ -31,10 +30,8 @@ function M.cleanup()
 end
 
 local tests = vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))
-local children = {} -- process ids by job
+local children = {}
 
--- Waits until ready() is true, or gives up after this many seconds. vim.wait
--- can go past its limit in 0.10 when events arrive less than 1 ms apart.
 function M.wait(seconds, ready)
   local stop = uv.hrtime() + seconds * 1e9
   while not ready() do
@@ -50,8 +47,6 @@ local function kill(job)
   uv.kill(children[job], "sigkill")
 end
 
--- Runs fn, which waits for a second NeoVim. If that takes too long the second
--- NeoVim is stopped, which ends the wait, and the test fails.
 local function limited(job, seconds, fn, ...)
   local late = false
   local timer = assert(uv.new_timer())
@@ -70,7 +65,6 @@ local function limited(job, seconds, fn, ...)
   return result
 end
 
--- run by the second NeoVim before it opens its files
 local boot = [[
 local tests, options = %s, %s
 local root = vim.fs.dirname(tests)
@@ -90,7 +84,6 @@ local push, flush_on_exit, new = sender.push, sender.flush_on_exit, rules.new
 function sender.push(heartbeat)
   child.pushed = child.pushed + 1
   push(heartbeat)
-  -- no two heartbeats have the same time, so their order is known
   now = now + 0.001
 end
 function sender.flush_on_exit()
@@ -106,7 +99,6 @@ function child.setup()
   child.events.wait_ms = 5
   require("hackatime").setup(options)
 end
--- a timer started now ends after any the plugin has already started
 function child.settle()
   local done = false
   vim.defer_fn(function()
@@ -162,7 +154,6 @@ local function from_extra(extra)
   }
 end
 
--- every heartbeat in the fake uploader's log, with a short name and time added
 local function read_beats(log, start)
   local beats = {}
   local fd = uv.fs_open(log, "r", 0)
@@ -195,14 +186,6 @@ function M.numbered(count)
   return table.concat(lines, "\n") .. "\n"
 end
 
--- A second NeoVim with a window attached, running the plugin with the fake
--- uploader. Its clock only moves with tick(), and 1 ms per heartbeat. Its
--- folder c.dir holds a.txt, b.txt and c.txt with 10 lines each. Options:
---   files    names opened at the start, or a.txt
---   setup    false to not start the plugin; c.lua("child.setup()") does it later
---   options  given to setup()
---   ui       false to attach no window; c.attach() does it later
---   limit    how many seconds any one wait may take, or 20
 function M.child(opts)
   opts = opts or {}
   local start, limit = 1766750000, opts.limit or 20
@@ -214,8 +197,6 @@ function M.child(opts)
   end
   local settings = uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg"
   if not uv.fs_stat(settings) then
-    -- without a key the plugin shows a message; the address is nobody's, in case
-    -- a test ever starts a real uploader
     M.write(settings, "[settings]\napi_key = test\napi_url = http://127.0.0.1:9\n")
   end
   M.write(dir .. "/boot.lua", boot:format(vim.inspect(tests), vim.inspect(opts.options or {}), start)
@@ -247,7 +228,6 @@ function M.child(opts)
     end
   end
 
-  -- runs code after everything typed so far has been handled
   function c.lua(code, ...)
     local ready = M.wait(limit, function()
       return not request("nvim_get_mode").blocking
@@ -256,13 +236,11 @@ function M.child(opts)
     return request("nvim_exec_lua", code, { ... })
   end
 
-  -- lets events from the last call arrive, and the plugin decide on them
   function c.settle()
     c.lua("return true")
     c.lua("child.settle()")
   end
 
-  -- pastes the way a terminal does; phase is for a paste in pieces
   function c.paste(text, phase)
     c.lua("return true")
     request("nvim_paste", text, true, phase or -1)
@@ -278,7 +256,6 @@ function M.child(opts)
     c.lua("child.tick(...)", seconds)
   end
 
-  -- waits for every heartbeat made so far, also after quit()
   function c.beats()
     local count
     if children[job] then
@@ -300,7 +277,6 @@ function M.child(opts)
     return beats[#beats]
   end
 
-  -- what the heartbeats after the first `skip` were for, such as "a.txt save building"
   function c.brief(skip)
     local list = {}
     for i, beat in ipairs(c.beats()) do
@@ -311,7 +287,6 @@ function M.child(opts)
     return list
   end
 
-  -- the last problem inside the plugin, and the last error NeoVim showed
   function c.errors()
     return c.lua("return { child.events and child.events.last_error or '', vim.v.errmsg }")
   end
@@ -333,7 +308,6 @@ end
 
 local remove = M.cleanup
 
--- also stops any second NeoVim still running, which would keep its folder in use
 function M.cleanup()
   for job in pairs(children) do
     kill(job)

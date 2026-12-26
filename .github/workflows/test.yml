@@ -26,7 +26,6 @@ jobs:
             build: nvim-macos-arm64
             archive: tar.gz
             locale: en_US.UTF-8
-          # NeoVim always uses UTF-8 on Windows
           - os: windows-latest
             build: nvim-win64
             archive: zip
@@ -46,7 +45,6 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --location --silent --show-error --retry 3 --output "$FILE" "$URL/$FILE"
           case "$FILE" in
-            # the tar of Windows itself also opens zip files, the one of Git does not
             *.zip) "$SYSTEMROOT/System32/tar.exe" -xf "$FILE" ;;
             *) tar -xzf "$FILE" ;;
           esac

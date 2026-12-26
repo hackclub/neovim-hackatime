@@ -10,7 +10,6 @@ local function cfg(contents)
   h.write(config.file(), contents)
 end
 
--- a home folder of our own, with WAKATIME_HOME out of the way
 local function fake_home()
   local home, xdg = h.tmpdir(), h.tmpdir()
   uv.os_unsetenv("WAKATIME_HOME")
@@ -392,7 +391,6 @@ c = after
         eq(false, ok)
         assert(err:find("'cli'", 1, true), err)
       end
-      -- the mistake keeps the opt-out next to it
       eq({ cli = "hackatime", ai_transcripts = false }, config.options)
     end)
   end,
@@ -408,11 +406,9 @@ c = after
       with_options(function()
         eq({ label, false }, { label, (pcall(config.apply, opts)) })
         eq({ label, false }, { label, config.options.ai_transcripts })
-        -- as when the plugin starts by itself afterwards, or for another option
         config.apply()
         config.apply({ cli = "wakatime" })
         eq({ label, false }, { label, config.options.ai_transcripts })
-        -- a mistake does not turn them on either; only a correct call does
         pcall(config.apply, { ai_transcripts = true, cli_pth = "x" })
         eq({ label, false }, { label, config.options.ai_transcripts })
         config.apply({ ai_transcripts = true })

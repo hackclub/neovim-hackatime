@@ -10,7 +10,6 @@ local clis = { hackatime = true, wakatime = true }
 function M.apply(opts)
   opts = opts or {}
   assert(type(opts) == "table", "hackatime: options must be a table")
-  -- first of all, so that a mistake in any option cannot leave them on
   if opts.ai_transcripts ~= nil and opts.ai_transcripts ~= true then
     M.options.ai_transcripts = false
   end
@@ -31,21 +30,18 @@ function M.apply(opts)
 end
 
 local function env(name)
-  -- os.getenv misses changes made while NeoVim runs (Windows, 0.10)
   local value = uv.os_getenv(name)
   if value ~= "" then
     return value
   end
 end
 
--- WAKATIME_HOME with "~" expanded; "~name" is not supported by the uploader
 local function waka_home()
   local path = env("WAKATIME_HOME")
   if not path or path:sub(1, 1) ~= "~" then
     return path
   end
   if path == "~" or path:match("^~[/\\]") then
-    -- HOME first, on Windows too, as the uploader does here
     return ((env("HOME") or uv.os_homedir()) .. path:sub(2):gsub("[/\\]+$", ""))
   end
 end
@@ -58,7 +54,6 @@ function M.resources()
   return M.home() .. "/.wakatime"
 end
 
--- where the uploader keeps its own values
 function M.internal_file()
   return (waka_home() or M.resources()) .. "/wakatime-internal.cfg"
 end
@@ -70,7 +65,6 @@ function M.absolute(path)
   return path:sub(1, 1) == "/"
 end
 
--- the same order the uploader uses, so both read one file
 function M.file()
   local own = M.home() .. "/.wakatime.cfg"
   if waka_home() then
@@ -88,14 +82,10 @@ function M.file()
   return uv.fs_stat(other) and other or own
 end
 
--- Reads a value as the uploader does. Between backticks or triple quotes it is
--- taken as written; otherwise "#" or ";" starts a comment, even in quotes or a
--- URL. Quotes around the result are dropped. Multi-line values are not read.
 local function clean(value)
   value = vim.trim(value)
   local quote = value:sub(1, 1) == "`" and "`" or #value > 3 and value:sub(1, 3) == '"""' and '"""'
   if quote then
-    -- up to the last closing mark; nothing if there is none
     value = value:sub(#quote + 1):match("^(.*)" .. quote) or ""
   else
     value = vim.trim((value:gsub("[#;].*", "")))
@@ -120,7 +110,6 @@ local function parse(text)
   return settings
 end
 
--- the text, or nil and the reason when the file cannot be opened
 local function read(path)
   local fd, _, code = uv.fs_open(path, "r", 438)
   if not fd then
@@ -140,7 +129,6 @@ local function settings()
   local stamp = stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\0")
   if stamp ~= cache.stamp then
     local text = stat and read(path)
-    -- a failed read is tried again next time
     cache = { stamp = text and stamp, settings = parse(text or "") }
   end
   return cache.settings
@@ -153,15 +141,12 @@ function M.get(key)
   end
 end
 
--- Finds a value in the uploader's own file only if the uploader finds it too.
--- A value can go on below: after a "\", inside """ or `, or in an indented line.
--- Lines that are hard to judge, and names in other letter cases, make the answer nil.
 local function lookup(text, wanted)
   if text:find("%z") or text:find("\\[%s\128-\255]*[\128-\255]%s*\n") then
     return nil
   end
   local section, found
-  local mark -- the closing mark still to come
+  local mark
   local joined, value_above = false, false
   for line in (text:gsub("^\239\187\191", "") .. "\n"):gmatch("([^\n]*)\n") do
     local rest, indented = vim.trim(line), line:find("^%s") ~= nil
@@ -192,7 +177,6 @@ local function lookup(text, wanted)
           mark = nil
         end
         value = (mark or joined) and "" or clean(value)
-        -- "%(name)s" stands for another value, which may be empty
         value = value:find("%w") and not value:find("%(", 1, true) and value or ""
         if section == "internal" and vim.trim(name) == wanted then
           found = value
@@ -203,7 +187,6 @@ local function lookup(text, wanted)
   return found ~= "" and found or nil
 end
 
--- a value from the uploader's own file, and whether that file could not be read
 function M.internal(key)
   local text, code = read(M.internal_file())
   return lookup(text or "", key), not text and code ~= "ENOENT"

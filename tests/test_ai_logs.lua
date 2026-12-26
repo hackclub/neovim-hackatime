@@ -9,11 +9,9 @@ local fake = { vim.v.progpath, "-l", tests .. "/fake_cli.lua" }
 local flag = "--sync-ai-disabled"
 local dated = "[internal]\nai_logs_last_parsed_at = 2026-01-02T03:04:05Z\n"
 
--- s has the modules, and log: where the fake uploader writes down its runs
 local function fresh()
   local old = package.loaded["hackatime.cli"]
   if old then
-    -- a timer left by the last test must find nothing to run
     old.find = function() end
   end
   local s = {}
@@ -24,14 +22,12 @@ local function fresh()
     s[name] = require("hackatime." .. name)
   end
   vim.fn.delete(s.config.internal_file(), "rf")
-  -- the uploader installed on this computer must not be found
   uv.os_setenv("PATH", helpers.tmpdir())
   s.log = helpers.tmpdir() .. "/log"
   uv.os_setenv("FAKE_CLI_LOG", s.log)
   uv.os_setenv("FAKE_CLI_HELP", "  " .. flag .. "  x")
   s.cli.override = fake
   s.sender.batch_seconds = 0.02
-  -- a busy computer can be slow to start a NeoVim
   eq(5, s.ai_logs.write_seconds)
   eq(30, s.ai_logs.hung_seconds)
   eq(600, s.ai_logs.retry_seconds)
@@ -68,7 +64,6 @@ local function writes(s)
   return s.writes or lines(s.log .. ".config")
 end
 
--- the files in the uploads, and whether each upload could read AI logs
 local function uploads(s)
   if s.names then
     return s.names, s.ai
@@ -91,7 +86,6 @@ local function wait_uploads(s, count, seconds)
   return names, ai
 end
 
--- sends one heartbeat; returns whether its upload could read AI logs
 local function upload(s, seconds)
   local before = #select(2, uploads(s))
   push(s, "/a")
@@ -115,14 +109,10 @@ local function start_date()
 end
 
 local function is_now(date)
-  -- in this form, later is greater
   local form = "!%Y-%m-%dT%H:%M:%SZ"
   assert(date and date >= os.date(form, os.time() - 60) and date <= os.date(form, os.time() + 1), "not now: " .. tostring(date))
 end
 
--- Runs fn with uploads and writes that start no program, as starting one is
--- slow on Windows. s.write is what a write does: it gets the file and the date,
--- and returns the exit code, or nil if it never ends.
 local function without_programs(fn)
   local spawn, time = uv.spawn, os.time
   local function run()
@@ -260,7 +250,6 @@ T["writes nothing over a file it cannot read"] = function()
     eq(false, upload(s))
     eq({}, s.writes)
     eq("could not read the start date", s.ai_logs.problem)
-    -- it works again as soon as the file does
     vim.fn.delete(file(), "d")
     eq(true, upload(s))
     eq(nil, s.ai_logs.problem)
@@ -292,9 +281,7 @@ T["does not mind an uploader that crashes or prints something else"] = function(
   local s = fresh()
   uv.os_setenv("FAKE_CLI_WRITE_EXIT", "3")
   uv.os_setenv("FAKE_CLI_WRITE_PRINTS", "2026-01-02T03:04:05Z secret\n")
-  -- an old one, too: it gets no option it does not know
   uv.os_setenv("FAKE_CLI_HELP", "  --other  x")
-  -- three programs start one after another, which can take long on a busy computer
   eq(true, upload(s, 60))
   eq("could not record a start date", s.ai_logs.problem)
 end
@@ -462,9 +449,6 @@ T["quitting leaves AI logs off without a date, and on with one"] = function()
   end)
 end
 
--- A second NeoVim that makes one heartbeat and quits when `ready` is true.
--- Returns a function that waits for its end and gives the time quitting took
--- and what was started, also after the plugin had its last turn.
 local function session(name, ready, setup)
   local dir = helpers.tmpdir()
   helpers.write(dir .. "/session.lua", ([[
@@ -496,7 +480,6 @@ vim.api.nvim_create_autocmd("VimLeave", { callback = function()
   local start = uv.hrtime()
   sender.flush_on_exit()
   note("/took", ("%%d"):format((uv.hrtime() - start) / 1e6))
-  -- lets anything left over try to start something
   vim.wait(150, function() end)
 end })
 vim.cmd("qall!")
@@ -516,7 +499,6 @@ vim.cmd("qall!")
   end
 end
 
--- quits a few times, as a busy computer can be slow once; fn checks one quit
 local function assert_quick(fn)
   local best = math.huge
   for _ = 1, 4 do
@@ -557,7 +539,6 @@ T["a write that hung is stopped by quitting"] = function()
   assert_quick(function()
     local s = fresh()
     uv.os_setenv("FAKE_CLI_WRITE_SLEEP", "60000")
-    -- 0, as the other time can be over a little early when a program starts slowly
     local took, kinds, pids = session("/a", "ai_logs.problem", "ai_logs.write_seconds, ai_logs.hung_seconds = 0.05, 0")()
     local stopped = vim.wait(2000, function() return uv.kill(pids[1], 0) ~= 0 end, 5)
     if not stopped then

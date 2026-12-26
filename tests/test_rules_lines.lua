@@ -14,7 +14,6 @@ local function new(has_ai)
   })
 end
 
--- the first look at a file, with nobody there, so only the count is stored
 local function opened(r, t, file, lines)
   r:note("enter", t, file, lines)
 end
@@ -30,7 +29,6 @@ local function decide(r, t, file, is_save, over)
   return r:decide(t, vim.tbl_extend("force", snap, over or {}), is_save)
 end
 
--- the human lines, AI lines and category of the heartbeat made now
 local function sent(r, t, file, is_save)
   local beat = decide(r, t, file, is_save)
   if not beat then
@@ -39,7 +37,6 @@ local function sent(r, t, file, is_save)
   return { beat.human_line_changes, beat.ai_line_changes, beat.category }
 end
 
--- five large inserts in half a second, the last one at t
 local function turn_ai_on(r, t, file)
   for i = 4, 0, -1 do
     r:change(t - i / 8, file or "a.lua", LARGE)
@@ -132,7 +129,6 @@ T["lines without typing or a save are not sent"] = function()
   r:input(101)
   eq(true, r:note("text", 101, "a.lua", 15))
   eq({ 0, 0 }, sent(r, 101, "a.lua"))
-  -- and they do not come back later
   typed(r, 222, "a.lua", 16)
   eq({ 1, 0 }, sent(r, 222, "a.lua"))
 end

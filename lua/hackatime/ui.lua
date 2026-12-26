@@ -15,7 +15,6 @@ local M = {
   status = today.status,
 }
 
--- what the uploader's exit codes mean
 local results = {
   [0] = "ok",
   [102] = "saved for later, could not reach Hackatime",
@@ -24,8 +23,8 @@ local results = {
   [112] = "saved for later, Hackatime asked to wait a bit",
 }
 
-local install_problem -- why there is no uploader
-local install_timer -- for the next try, only while there is no uploader
+local install_problem
+local install_timer
 
 local function tell_config()
   M.once("config", messages.unreadable())
@@ -85,7 +84,6 @@ end
 local ready, begun = false, false
 local last_reason = false
 
--- asked at every event, as the old plugin may load late
 function M.blocked()
   local why, is_old_plugin = reason()
   if why ~= last_reason then
@@ -122,9 +120,8 @@ local function uploaded(code)
   end
 end
 
-local versions = {} -- of uploaders, by path
+local versions = {}
 
--- the lines :HackatimeInfo shows
 function M.info()
   local lines = {}
   local function add(label, value)
@@ -157,7 +154,6 @@ function M.info()
   add("AI chat logs", logs)
 
   local problems = {
-    -- not one that is over, or being solved
     not found and not install.downloading and install_problem or "",
     sender.problem or "",
     today.problem or "",
@@ -177,9 +173,7 @@ end
 
 local info_window
 
--- what :HackatimeInfo does
 function M.show_info()
-  -- NeoVim 0.10 opens no other window from the command-line window
   if vim.fn.getcmdwintype() ~= "" then
     return messages.show("Hackatime: close this window first, then run :HackatimeInfo again.", vim.log.levels.WARN)
   end
@@ -227,7 +221,6 @@ function M.show_info()
   end)
 end
 
--- called once, before anything is recorded
 function M.start()
   events.blocked = M.blocked
   sender.on_result = uploaded

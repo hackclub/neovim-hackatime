@@ -4,30 +4,27 @@ local messages = require("hackatime.messages")
 local log, seconds, show = messages.log, messages.seconds, messages.show
 
 local M = {
-  today_seconds = 60, -- the time between two looks at today's time
-  look_seconds = 5, -- how often status() checks whether it may look
-  limit_seconds = 30, -- how long the uploader may take to answer
-  problem = nil, -- why the last look failed, for :HackatimeInfo
+  today_seconds = 60,
+  look_seconds = 5,
+  limit_seconds = 30,
+  problem = nil,
 }
 
 local INFO, WARN = vim.log.levels.INFO, vim.log.levels.WARN
 
--- Runs the uploader in the background and calls done(code, last line of its
--- output). Gives back false if it cannot be run.
 function M.ask(found, args, done)
   if not found then
     return false
   end
   return cli.run(found, args, M.limit_seconds, function(code, output)
     local line = vim.trim(output):match("[^\n]*$")
-    -- "%" could start a command in a status line
     done(code, vim.fn.strcharpart(line:gsub("[%c%%]", ""), 0, 60))
   end)
 end
 
-local today = {} -- text: the last answer, time: when it came
-local asked -- when the uploader was last asked
-local waiting -- who waits for the answer
+local today = {}
+local asked
+local waiting
 
 local function look_up_today(done)
   if waiting then
@@ -71,7 +68,6 @@ end
 
 local looked
 
--- today's time as last known, for a status line; "" if there is none
 function M.status()
   local ok, text = pcall(function()
     if not messages.settings().status_bar then
@@ -88,7 +84,6 @@ function M.status()
   return ok and text or ""
 end
 
--- what :HackatimeToday does
 function M.show()
   local why, is_old_plugin = messages.reason()
   if why then

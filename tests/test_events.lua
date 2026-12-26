@@ -126,8 +126,6 @@ case("a buffer that stops being a file makes nothing more", {}, function(c)
   eq({ "a.txt" }, c.brief())
 end)
 
--- saving
-
 case("a save remembers where it happened", {}, function(c)
   c.keys("5G")
   c.input(":w<CR>gg")
@@ -171,13 +169,10 @@ case("a buffer another plugin works in for a moment is left out", { files = { "a
   eq({ "a.txt" }, c.brief(1))
 end)
 
--- building
-
 case(":make makes a heartbeat before and after", {}, function(c)
   c.lua([[
     vim.o.makeprg = "echo"
     if vim.fn.has("win32") == 1 then
-      -- $SHELL may name another one
       vim.o.shell, vim.o.shellcmdflag, vim.o.shellpipe, vim.o.shellxquote = "cmd.exe", "/s /c", ">%s 2>&1", '"'
     end
     vim.api.nvim_create_autocmd("QuickFixCmdPost", { callback = function() child.at_end = child.pushed end })
@@ -199,7 +194,6 @@ case("an edit and a build in one command make no extra heartbeat", {}, function(
   eq(-1, c.beats()[2].human)
 end)
 
--- a build that does not end the usual way must not count as going on
 local function build_is_over(c)
   local before = #c.beats()
   c.tick(130)
@@ -216,7 +210,6 @@ T["a build that another plugin stops is over"] = function()
 end
 
 case("a build during which the plugin becomes blocked is over", {}, function(c)
-  -- in one go, so that only the end of the build can end it
   c.lua([[
     vim.api.nvim_exec_autocmds("QuickFixCmdPre", { pattern = "make" })
     child.events.blocked = function() return "disabled" end
@@ -227,8 +220,6 @@ case("a build during which the plugin becomes blocked is over", {}, function(c)
   eq(true, c.lua("return child.building == nil"))
   build_is_over(c)
 end)
-
--- debugging
 
 local stub_dap = [[
   local function listeners()
@@ -323,8 +314,6 @@ case("nvim-dap is not loaded by the plugin", {}, function(c)
   eq(false, c.lua("return child.loaded == true"))
 end)
 
--- the second NeoVim itself
-
 for name, code in pairs({
   ["a second NeoVim that is stuck fails the test"] = "while true do end",
   ["a second NeoVim that never stops waiting fails the test"] = "vim.wait(1e8)",
@@ -336,16 +325,12 @@ for name, code in pairs({
   end
 end
 
--- quitting
-
--- an upload that has not ended when NeoVim quits is sent again
 local function first_upload_ends(c)
   assert(h.wait(20, function()
     return c.lua("return require('hackatime.sender').last ~= nil")
   end))
 end
 
--- the usual wait and the next batch are too far away to help
 local function quits(name, keys, expected)
   T[name] = function()
     local c = h.child()

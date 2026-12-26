@@ -12,9 +12,6 @@ local function config_file()
   return uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg"
 end
 
--- A second NeoVim that keeps its messages in a list. Options, next to those of
--- helpers.child: config (the settings file, false for none, or one with a key), before (code
--- run before the plugin starts), start (false to not start it).
 local function open(opts)
   opts = opts or {}
   if opts.config ~= false then
@@ -44,7 +41,6 @@ local function open(opts)
     end), "waited too long for: " .. code)
   end
 
-  -- how often the uploader was asked for today's time, and the last arguments
   function c.today_runs()
     local ok, lines = pcall(vim.fn.readfile, c.log .. ".today")
     lines = ok and lines or {}
@@ -79,7 +75,6 @@ local function read(path)
   return table.concat(vim.fn.readfile(path), "\n")
 end
 
--- a NeoVim whose one upload ends with this code
 local function upload_ending_with(code, config)
   local c = open({ config = config, before = ('vim.uv.os_setenv("FAKE_CLI_EXIT", "%d")'):format(code) })
   c.wait([[require("hackatime.sender").last]])
@@ -129,13 +124,11 @@ T["records, says and installs nothing inside VS Code or a browser"] = function()
     vscode = "no, because this is VS Code, use its Hackatime extension",
     started_by_firenvim = "no, because this is a text box in a browser",
   }) do
-    -- the old plugin does not matter there
     local c = open({ before = counting .. "vim.g.loaded_wakatime = 1; vim.g." .. name .. " = true" })
     c.keys(":e b.txt<CR>")
     eq({ {}, {}, 0 }, { c.beats(), c.shown(), c.lua("return installs") })
     has(c.info(), "Recording:     " .. why .. "\n")
     assert(#("Recording:     " .. why) <= 76, "too long for one line")
-    -- set only after the plugin has started
     c = open()
     eq(1, #c.beats())
     c.lua("vim.g[...] = 1", name)
@@ -199,7 +192,6 @@ T["exit code 104: the key message"] = function()
 end
 
 T["a settings file that cannot be read: one message, not about the key"] = function()
-  -- a folder in its place cannot be read on any system
   vim.fn.mkdir(config_file(), "p")
   local c = open({ config = false, before = [[vim.uv.os_setenv("FAKE_CLI_EXIT", "104")]] })
   c.wait([[require("hackatime.sender").last]])
@@ -284,7 +276,6 @@ T["waits for a window before it says or installs anything"] = function()
   eq(1, c.lua("return installs"))
 end
 
--- keeps every message on the screen until c.time_is_up()
 local function hold_messages(c)
   c.lua([[
     require("hackatime.messages").message_seconds = 100
@@ -328,7 +319,6 @@ T["messages come one after another, each once"] = function()
 end
 
 T["a long message needs no key press, and gives the space back"] = function()
-  -- with NeoVim's own way to show messages
   local c = helpers.child({ setup = false })
   hold_messages(c)
   c.lua([[require("hackatime.ui").once("old", ..., vim.log.levels.WARN)]], old_plugin)
@@ -342,8 +332,6 @@ T["a long message needs no key press, and gives the space back"] = function()
   eq({ "n", 1 }, state())
 end
 
--- a NeoVim with one line for messages, where a function that looks like NeoVim's
--- own shows them; the message c.say() shows needs two lines
 local function with_room()
   local c = open({ start = false })
   hold_messages(c)
@@ -362,7 +350,6 @@ T["tabs opened while a message has room get the old height back"] = function()
   c.lua("vim.cmd.tabnew(); vim.cmd.tabfirst()")
   c.say()
   eq(2, c.height())
-  -- a tab from this one, and one from that
   c.lua("vim.cmd.tabnew(); vim.cmd.tabnew()")
   eq(2, c.height())
   c.time_is_up()
@@ -406,7 +393,6 @@ T["a height the person sets meanwhile stays"] = function()
   c.lua("vim.o.cmdheight = 4")
   c.time_is_up()
   eq(4, c.height())
-  -- also when a second message comes that needs even more
   c.lua("vim.o.cmdheight = 1")
   c.say()
   c.lua("vim.o.cmdheight = 3")
@@ -606,7 +592,6 @@ T["an uploader that cannot be started: one message, and the info says why"] = fu
     local cli = require("hackatime.cli")
     works = cli.override
     cli.override = { "no-such-program" }
-    -- a computer where AI logs already have a start date
     vim.fn.writefile(
       { "[internal]", "ai_logs_last_parsed_at = 2026-01-02T03:04:05Z" },
       require("hackatime.config").internal_file()
@@ -637,7 +622,6 @@ T["the info and today's time say that the uploader is being downloaded"] = funct
   c.keys(":HackatimeToday<CR>")
   c.wait("#shown > 0")
   eq({ "Hackatime: its uploader is still being downloaded. Try again in a minute." }, c.shown())
-  -- an update does not matter to anyone
   c.lua([[require("hackatime.cli").find = find]])
   has(c.info(), "Uploader:      hackatime-cli")
 end
@@ -701,7 +685,6 @@ T[":HackatimeInfo opens a small window that q closes"] = function()
     }
   ]])
   eq({ floating = true, fits = true, all_visible = true, modifiable = false, kind = "nofile", listed = false }, window)
-  -- a second one takes its place
   c.keys(":HackatimeInfo<CR>")
   eq(2, c.lua("return #vim.api.nvim_list_wins()"))
   c.keys("q")
@@ -820,7 +803,6 @@ T[":HackatimeToday shows one short message"] = function()
   c.keys(":HackatimeToday<CR>")
   c.wait("#shown > 0")
   eq({ "Hackatime today: 1 hr 23 mins" }, c.shown())
-  -- the answer is still fresh
   c.keys(":HackatimeToday<CR>")
   eq(2, #c.shown())
   eq(1, (c.today_runs()))
@@ -901,13 +883,11 @@ T["an uploader that hangs is stopped"] = function()
   eq({ "Hackatime: could not get today's time (code 124). Run :HackatimeInfo for details." }, c.shown())
 end
 
--- plugin/hackatime.lua, run in a NeoVim that has not loaded anything yet
 local function autostart(before)
   local c = helpers.child({ setup = false })
   c.lua([[
     shown = {}
     vim.notify = function(text) shown[#shown + 1] = text end
-    -- helpers.child loads some of it to fake the uploader
     package.loaded["hackatime"] = nil
   ]])
   c.lua(before or "")
@@ -990,7 +970,6 @@ T["does not start when loaded_hackatime is set"] = function()
   eq(false, c.lua([[return package.loaded["hackatime"] ~= nil]]))
 end
 
--- a NeoVim that finds the plugin by itself, as with a plugin manager
 T["loads during startup without starting before the first screen"] = function()
   helpers.write(config_file(), "[settings]\n")
   local dir = helpers.tmpdir()
@@ -1018,11 +997,9 @@ T["loads during startup without starting before the first screen"] = function()
       return lua("return #messages > 0")
     end), "no message came")
     eq({ no_key }, lua("return messages"))
-    -- on Windows the same folder can come with other slashes
     eq(vim.fs.normalize(lua("return vim.fn.getcwd()")), vim.fs.normalize(lua("return vim.g.hackatime_started_in")))
     eq(false, lua("return early"))
     eq(1, lua("return runs"))
-    -- opened by "nvim +HackatimeInfo", before the plugin started
     eq({ 2, "" }, lua("return { #vim.api.nvim_list_wins(), vim.v.errmsg }"))
   end)
   vim.fn.jobstop(job)

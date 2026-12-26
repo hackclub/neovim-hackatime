@@ -4,7 +4,7 @@ local uv = vim.uv
 local M = {
   version = "1.0.0",
   server = "https://hackatime.hackclub.com/api/hackatime/v1",
-  override = nil, -- a command to run instead, for tests
+  override = nil,
   check_seconds = 5,
 }
 
@@ -41,15 +41,12 @@ function M.platform()
 end
 
 local function runnable(path)
-  -- any other path could lead to a program in the opened project
   if not config.absolute(path) then
     return nil
   end
-  -- Windows would run .bat and .cmd files through a shell
   if windows and path:sub(-4):lower() ~= ".exe" then
     return nil
   end
-  -- the quick look first: exepath is slow for files that do not exist
   if uv.fs_stat(path) then
     local exe = vim.fn.exepath(path)
     return exe ~= "" and exe or nil
@@ -58,8 +55,6 @@ end
 
 local looked = {}
 
--- exepath alone takes too long on Windows, and there it can also pick a
--- program from the working folder, so each folder on the PATH is tried here
 function M.on_path(name)
   local path = uv.os_getenv("PATH", 131072) or ""
   local last, now = looked[name], uv.hrtime()
@@ -105,7 +100,6 @@ end
 
 local answers = {}
 
--- an updated uploader is a different one
 local function identity(found)
   local stat = uv.fs_stat(found.cmd[1])
   return table.concat(found.cmd, "\0") .. (stat and ("\0%d\0%d"):format(stat.mtime.sec, stat.size) or "")
@@ -116,10 +110,6 @@ function M.supports(found, flag)
   return help == nil or (help .. " "):find(vim.pesc(flag) .. "[^%w-]") ~= nil
 end
 
--- Runs the uploader in the background for at most this many seconds. Calls
--- done(code, output) once it has ended and all of its output is in; vim.system
--- in 0.10 stops reading at the exit. The code is 124 when it took too long.
--- Gives back false if it cannot be started; done is not called then.
 function M.run(found, args, seconds, done)
   local output, chunks = uv.new_pipe(), {}
   local timer, process = uv.new_timer(), nil
@@ -175,7 +165,6 @@ function M.run(found, args, seconds, done)
   return true
 end
 
--- reads the uploader's --help in the background, unless that was done before, then calls done
 function M.check(found, done)
   local id = identity(found)
   if answers[id] then
@@ -192,7 +181,6 @@ function M.check(found, done)
   end
 end
 
--- wakatime-cli needs the server address, as its own default is another server
 function M.server_flags(found)
   if found.flavor == "wakatime" and not config.get("api_url") then
     return { "--api-url", M.server }
@@ -225,7 +213,6 @@ local function extra(heartbeat)
   }
 end
 
--- the arguments, and the text for stdin when there is more than one heartbeat
 function M.args(found, heartbeats)
   local first, args = heartbeats[1], {}
   local function add(flag, value)

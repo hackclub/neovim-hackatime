@@ -10,7 +10,6 @@ local function absolute(name)
     return name
   end
   if windows and name:match("^[/\\]") then
-    -- no drive letter: it is on the current drive
     name = (vim.fn.getcwd():match("^%a:") or "") .. name
   else
     name = vim.fn.fnamemodify(name, ":p")
@@ -18,14 +17,10 @@ local function absolute(name)
   return config.absolute(name) and name or nil
 end
 
--- NeoVim puts the working folder before schemes it does not know, such as s3://.
--- One letter before the colon is a Windows drive, not a scheme.
 local function has_scheme(name)
   return ("/" .. name):match("[/\\][%w_][%w_+.-]+:[/\\][/\\]") ~= nil
 end
 
--- The first path given for each buffer. 'shellslash' rewrites buffer names and
--- :cd moves relative ones, but a buffer must keep one path until it is renamed.
 local seen = {}
 
 local function full_path(bufnr)
@@ -43,7 +38,6 @@ local function full_path(bufnr)
   return known.path
 end
 
--- the path, and whether a file is there right now
 local function locate(bufnr)
   if not api.nvim_buf_is_valid(bufnr) then
     return nil
@@ -60,7 +54,6 @@ local function locate(bufnr)
   if stat and stat.type == "directory" then
     return nil
   end
-  -- plugins also use acwrite for menus with made-up names
   if kind == "acwrite" and not stat then
     return nil
   end
@@ -71,7 +64,6 @@ function M.path(bufnr)
   return (locate(bufnr))
 end
 
--- for a buffer that is gone, so nothing is left if its number is used again
 function M.forget(bufnr)
   seen[bufnr == 0 and api.nvim_get_current_buf() or bufnr] = nil
 end
@@ -79,7 +71,6 @@ end
 local line_modes = { V = true, S = true }
 local other_selections = { v = true, s = true, ["\22"] = true, ["\19"] = true }
 
--- line from 1, byte column from 0; with a selection, its earlier end
 local function position()
   local cursor = api.nvim_win_get_cursor(0)
   local line, col = cursor[1], cursor[2]
@@ -104,7 +95,6 @@ local function utf16_length(text)
   return length
 end
 
--- reads only the part of the line before the cursor
 local function cursorpos(line, col)
   return utf16_length(api.nvim_buf_get_text(0, line - 1, 0, line - 1, col, {})[1]) + 1
 end
@@ -118,13 +108,11 @@ local function comparable(path)
   return windows and vim.fn.tolower(path) or path
 end
 
--- "" for home itself, then each folder as "/name"
 local function common_names(home)
   local tops = { "" }
   local entries = uv.fs_scandir(home)
   local name = entries and uv.fs_scandir_next(entries)
   while name do
-    -- "OneDrive", and names such as "OneDrive - School"
     local plain = windows and name:lower() or name
     if vim.startswith(plain .. " ", windows and "onedrive " or "OneDrive ") then
       tops[#tops + 1] = "/" .. name
@@ -142,7 +130,6 @@ local function find_common_folders(home)
   local folders = {}
   local real_home = uv.fs_realpath(home) or home
   for _, name in ipairs(common_names(home)) do
-    -- the working folder may be reported with links resolved
     for _, path in ipairs({ home .. name, real_home .. name, uv.fs_realpath(home .. name) }) do
       folders[comparable(path)] = true
     end
@@ -152,7 +139,6 @@ end
 
 local cache = {}
 
--- folders that hold many projects, so their name says nothing about one
 local function common_folders()
   local home = uv.os_homedir()
   if not home then
@@ -168,8 +154,6 @@ local function is_root(folder)
   return folder == "" or folder:match("^%a:$") ~= nil or (windows and folder:match("^//[^/]+/[^/]+$") ~= nil)
 end
 
--- The folder NeoVim started in, for 'autochdir', which moves the working folder
--- along with every file. plugin/hackatime.lua notes it, as this file can load too late.
 local started_in = vim.g.hackatime_started_in
 if not started_in and (vim.v.vim_did_enter == 0 or not vim.o.autochdir) then
   started_in = vim.fn.getcwd()

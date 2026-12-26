@@ -8,10 +8,8 @@ local MAX_CHANGES = 100
 local MAX_DELAY = 120
 
 local rules, guard, allowed, is_current
-local buffers = {} -- by number: { path, stale, edit }
+local buffers = {}
 
--- guard wraps every callback, allowed() says whether to record at all, and
--- is_current(buf) whether the person is in that buffer
 function M.start(opts)
   rules, guard = opts.rules, opts.guard
   allowed, is_current = opts.allowed, opts.is_current
@@ -21,7 +19,6 @@ function M.in_macro()
   return vim.fn.reg_executing() ~= ""
 end
 
--- how much was put in, without the white space around it
 local function measure(buf, row, col, rows, cols, bytes)
   local size = { chars = bytes, breaks = rows }
   if bytes == 0 or bytes > READ_LIMIT then
@@ -29,13 +26,11 @@ local function measure(buf, row, col, rows, cols, bytes)
   end
   local last, stop, ending = row + rows, rows == 0 and col + cols or cols, 0
   if last == api.nvim_buf_line_count(buf) then
-    -- the line break after the last line cannot be read
     last, ending = last - 1, 1
     stop = #api.nvim_buf_get_lines(buf, last, last + 1, true)[1]
   end
   local ok, lines = pcall(api.nvim_buf_get_text, buf, row, col, last, stop, {})
   local text = ok and table.concat(lines, "\n") or ""
-  -- in 0.10 some commands report a change before making it
   if #text + ending == bytes then
     text = vim.trim(text)
     size.chars = #text:gsub("[\128-\191]", "")
@@ -53,8 +48,6 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
     buffer.stale = true
     return
   end
-  -- All changes until the next event are one edit, as large as the largest.
-  -- One command can make very many, and the first ones tell enough.
   local edit = buffer.edit or { changes = 0, chars = 0, breaks = 0 }
   if edit.changes >= MAX_CHANGES then
     return
@@ -68,8 +61,6 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
   end
   local size = measure(buf, row, col, rows, cols, bytes)
   local changes = edit.changes + 1
-  -- Not known for a full edit, as later changes are not looked at. Changes while
-  -- a command is being typed are not the person's, so those get no time either.
   local timed = changes < MAX_CHANGES and api.nvim_get_mode().mode ~= "c"
   buffer.edit = {
     changes = changes,
@@ -79,8 +70,6 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
   }
 end
 
--- Once an edit is full, changes are not looked at any more, so a macro that comes
--- after it in the same command is noticed by its keys.
 function M.untyped_key(buf)
   local buffer = buffers[buf]
   local edit = buffer and not buffer.stale and buffer.edit
@@ -89,7 +78,6 @@ function M.untyped_key(buf)
   end
 end
 
--- counting starts again from the lines there are now, so nobody gets the difference
 local function rebase(buf, buffer)
   rules:rebase(buffer.path, api.nvim_buf_line_count(buf), clock.now())
   buffer.stale = false
@@ -103,7 +91,6 @@ local function on_reload(_, buf)
   end
 end
 
--- what is known about a buffer, or nil if it is not a file
 local function track(buf)
   local buffer = buffers[buf]
   if buffer and buffer.path then
@@ -131,9 +118,6 @@ local function track(buf)
   return buffer
 end
 
--- NeoVim can be busy for seconds between an edit and the next event, so the edit's
--- own time says better if a person was there. It is of no use if there was input
--- after it, as in a paste in pieces, or if it is too long ago.
 local function time_of(edit, now)
   local at = edit.at
   if at and at >= (rules.last_input or at) and at <= now and now - at <= MAX_DELAY then
@@ -142,9 +126,6 @@ local function time_of(edit, now)
   return now
 end
 
--- Tells the rules about the edit since the last event. Returns the file's path and
--- the time to judge the event by, or nil if this event does not count: not a file,
--- or a macro is running.
 function M.report(buf, now)
   local buffer = track(buf)
   if not buffer then
@@ -165,20 +146,17 @@ function M.report(buf, now)
   return buffer.path, at
 end
 
--- whether there is an edit that no event has reported yet
 function M.is_waiting(buf)
   local buffer = buffers[buf]
   return buffer ~= nil and buffer.edit ~= nil
 end
 
--- the next event asks for the path again
 function M.renamed(buf)
   if buffers[buf] then
     buffers[buf].path = nil
   end
 end
 
--- nobody gets the lines changed until now
 function M.start_again()
   for _, buffer in pairs(buffers) do
     buffer.stale = true

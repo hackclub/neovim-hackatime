@@ -9,8 +9,6 @@ local T = {}
 
 local hour = 3600
 
--- an empty PATH, apart from the tools other systems need from it, so that an
--- uploader installed on this computer is not found
 local function empty_path()
   local dir = helpers.tmpdir()
   if not win then
@@ -44,7 +42,6 @@ local function bytes(count, value)
   return table.concat(out)
 end
 
--- files: a list of { name, text, mode }
 local function zip(files)
   local body, index = "", ""
   for _, file in ipairs(files) do
@@ -82,7 +79,6 @@ end
 local Release = {}
 Release.__index = Release
 
--- a folder that stands in for the release page
 local function release(s)
   local self = setmetatable({ dir = helpers.tmpdir(), name = s.name }, Release)
   s.install.base_url = vim.uri_from_fname(self.dir)
@@ -110,7 +106,6 @@ local function setup()
     package.loaded["hackatime." .. name] = nil
   end
   local s = { path = empty_path(), clock = require("hackatime.clock") }
-  -- NeoVim 0.10 on Windows only notices a new value when it is set this way
   vim.env.XDG_STATE_HOME = uv.os_getenv("XDG_STATE_HOME")
   s.config = require("hackatime.config")
   s.cli = require("hackatime.cli")
@@ -122,9 +117,7 @@ local function setup()
   s.memory = vim.fn.stdpath("state") .. "/hackatime.json"
   local state = vim.fs.normalize(uv.os_getenv("XDG_STATE_HOME"), { expand_env = false })
   eq(state:lower(), vim.fs.normalize(s.memory, { expand_env = false }):sub(1, #state):lower())
-  -- a test may start over, and an earlier failure must not count then
   vim.fn.delete(s.memory)
-  -- moves the clock forward
   function s.later(seconds)
     local now = s.clock.now
     s.clock.now = function()
@@ -135,9 +128,6 @@ local function setup()
   return s
 end
 
--- runs ensure to its end; gives back its first two answers, the programs it ran
--- and its last answer.
--- instead(cmd) may return a result to use in place of running the program.
 local function ensure(s, instead)
   local answers, ran = {}, {}
   vim.system = function(cmd, opts, on_exit)
@@ -246,7 +236,6 @@ T["refuses a download with the wrong checksum"] = function()
   eq(false, ok)
   has(message, "checksum")
   eq({}, contents(s.home))
-  -- it was never unpacked
   for _, run in ipairs(ran) do
     assert(not table.concat(run.cmd, " "):find("%-x?tf") and not run.cmd[1]:find("unzip"), "unpacked too early")
   end
@@ -370,7 +359,6 @@ T["checks again after 4 hours, and leaves an unchanged uploader alone"] = functi
   eq(true, ok)
   eq(1, #ran)
   eq(1, fetched(ran, "checksums_sha256.txt"))
-  -- that check counts too
   s.later(hour)
   ok, _, ran = ensure(s)
   eq(true, ok)
@@ -484,7 +472,6 @@ T["waits 10 minutes after a failure"] = function()
   s.later(20)
   eq(true, (ensure(s)))
   eq("one", read(s.target))
-  -- the same with a working copy, but without the message
   assert(uv.fs_unlink(s.release.dir .. "/checksums_sha256.txt"))
   s.later(5 * hour)
   eq(true, (ensure(s)))
@@ -503,11 +490,9 @@ T["leaves it to another NeoVim that holds the lock"] = function()
   eq({ 0, 60 }, { #ran, seconds })
   eq({ "hackatime-nvim.lock" }, contents(s.home))
   eq(nil, uv.fs_stat(s.memory))
-  -- the same session installs it once the lock is gone
   assert(uv.fs_rmdir(s.lock))
   eq(true, (ensure(s)))
   eq("one", read(s.target))
-  -- during an update by another NeoVim there is nothing to complain about
   vim.fn.mkdir(s.lock, "p")
   s.later(5 * hour)
   age(s.lock, -5 * hour)
@@ -527,7 +512,6 @@ T["installs in the same session once a lock left by nobody is old"] = function()
   eq({ s.name .. ext }, contents(s.home))
 end
 
--- a computer that does not let the uploader run
 local function not_runnable(s)
   s.cli.find = function() end
 end
@@ -551,11 +535,9 @@ T["says so when the uploader cannot be run, and does not install it again"] = fu
   end
   next_session()
   try(0)
-  -- later it looks for a newer release, but only at the list
   s.later(5 * hour)
   next_session()
   try(1)
-  -- nothing in the same session, even if a virus scanner took the file away
   assert(uv.fs_unlink(s.target))
   s.later(5 * hour)
   try(0)
@@ -575,14 +557,12 @@ T["a file that lost its permission to run gets it back"] = function()
   eq(true, s.cli.find() ~= nil)
 end
 
--- calls stop() while the zip is being downloaded; more() runs just before it
 local function stop_halfway(s, more)
   local answered, running, during = false, nil, nil
   vim.system = function(cmd, opts, on_exit)
     if not vim.endswith(cmd[#cmd], ".zip") then
       return system(cmd, opts, on_exit)
     end
-    -- a program that would go on for a minute
     running = system({ vim.v.progpath, "--headless", "--clean", "-l", s.sleeper }, opts, on_exit)
     during = { s.install.downloading, contents(s.home) }
     return running
@@ -598,7 +578,6 @@ local function stop_halfway(s, more)
     s.install.stop()
     eq(false, s.install.downloading)
     assert(vim.wait(5000, function() return running:is_closing() end, 5), "the download goes on")
-    -- neither the end of the download nor another call does anything now
     s.install.ensure(function() answered = true end)
     vim.wait(100, function() end)
     eq(false, answered)
@@ -616,7 +595,6 @@ T["quitting halfway leaves nothing in the way of the next NeoVim"] = function()
   eq(nil, uv.fs_stat(s.lock))
   eq(nil, uv.fs_stat(s.memory))
   if not win then
-    -- on Windows the folder can stay until the stopped program is really gone
     eq({}, contents(s.home))
   end
   package.loaded["hackatime.install"] = nil
@@ -783,7 +761,6 @@ T["asks for a full path when WAKATIME_HOME is not one"] = function()
       uv.os_setenv("WAKATIME_HOME", home)
       local s = setup()
       s.release:put("one")
-      -- twice, as at the next startup
       for _ = 1, 2 do
         local done, message, ran = ensure(s)
         eq({ home, false }, { home, done })
@@ -794,7 +771,6 @@ T["asks for a full path when WAKATIME_HOME is not one"] = function()
         eq(nil, uv.fs_stat(s.memory))
       end
     end
-    -- wakatime-cli works without that folder, but nothing is downloaded there
     local other = setup()
     other.release:put("one")
     helpers.write(other.path .. "/wakatime-cli" .. ext, "")
@@ -803,7 +779,6 @@ T["asks for a full path when WAKATIME_HOME is not one"] = function()
     eq({ true }, { done, message })
     eq(0, #ran)
     eq({}, contents(folder))
-    -- one found on the PATH does not need the folder
     local s = setup()
     helpers.write(s.path .. "/hackatime-cli" .. ext, "")
     assert(uv.fs_chmod(s.path .. "/hackatime-cli" .. ext, 493))
@@ -813,7 +788,6 @@ T["asks for a full path when WAKATIME_HOME is not one"] = function()
   assert(ok, err)
 end
 
--- refuses renames while refused(from, to) says so
 local function with_renames(refused, fn)
   local rename = uv.fs_rename
   uv.fs_rename = function(from, to)
@@ -876,7 +850,6 @@ T["keeps the old uploader when it cannot be put back, and does that later"] = fu
   eq(1, #contents(s.home))
   local folder = s.home .. "/" .. contents(s.home)[1]
   eq("one", read(folder .. "/old" .. ext))
-  -- still refused at the next check, which cannot download either
   assert(uv.fs_unlink(s.release.dir .. "/checksums_sha256.txt"))
   s.later(601)
   with_renames(function(_, to)
@@ -938,7 +911,6 @@ T["takes a lock that is let go at that moment"] = function()
   uv.fs_lstat, uv.fs_rmdir = lstat, rmdir
   assert(ok, err)
   eq("one", read(s.target))
-  -- only its own, at the end
   eq(1, removed)
   eq({ s.name .. ext }, contents(s.home))
 end
@@ -953,7 +925,6 @@ local function with_mkdtemp(fn, run)
   assert(ok, err)
 end
 
--- what is kept of an unexpected error with this text
 local function error_kept(s, text)
   with_mkdtemp(function()
     error(text)
@@ -982,7 +953,6 @@ T["keeps the text of an unexpected error"] = function()
   local s = setup()
   eq(nil, s.install.last_error)
   has(error_kept(s, "boom proxy.example:8080"), "boom proxy.example:8080")
-  -- an ordinary failure is no unexpected error
   eq(false, (ensure(s)))
   eq(nil, s.install.last_error)
 end
@@ -1028,7 +998,6 @@ T["downloads the newest again after putting an old uploader back"] = function()
   eq(1, fetched(ran, s.name .. ".zip"))
   eq("two", read(s.target))
   eq({ s.name .. ext }, contents(s.home))
-  -- the same when the download only works at the check after that
   lose()
   local list = s.release.dir .. "/checksums_sha256.txt"
   assert(uv.fs_rename(list, list .. ".away"))
@@ -1058,7 +1027,6 @@ T["answers and lets the lock go whatever breaks at the end"] = function()
         local ok, answer, message = pcall(ensure, s)
         place[name] = original
         eq({ name, true }, { name, ok })
-        -- without cli.find it cannot tell, so a failure is reported
         eq({ name, works, works }, { name, works, answer })
         eq(works, message == nil)
       end)
@@ -1141,7 +1109,6 @@ T["builds the curl command"] = function()
   local s = setup()
   local url = "https://example.invalid/a.zip"
   local cmd, opts = s.install.download_command("/usr/bin/curl", url, "a.zip", 60)
-  -- "-q" only works as the first argument
   eq({ "/usr/bin/curl", "-q" }, vim.list_slice(cmd, 1, 2))
   eq(url, cmd[#cmd])
   has(joined(cmd), " --proto =https ")
@@ -1244,7 +1211,6 @@ for round = 1, rounds do
   local function try()
     install.ensure(function(ok, message, seconds)
       if seconds == 60 then
-        -- the other one is at it
         return vim.defer_fn(try, 5)
       end
       answers[#answers + 1] = { ok = ok, message = message }
@@ -1262,7 +1228,6 @@ uv.fs_close(fd)
 os.exit(0)
 ]]
 
--- two real NeoVims start on the same folder at the same moment, a few times over
 local function together(rounds, prepare)
   local s = setup()
   s.release:put("one")
@@ -1280,7 +1245,6 @@ local function together(rounds, prepare)
       base, names[1], names[2], tostring(rounds), s.install.base_url,
     }, {
       timeout = 90000,
-      -- NeoVim itself trips when two of them make their log folder at once
       env = { XDG_STATE_HOME = base .. "/state-" .. i },
     })
   end
@@ -1302,8 +1266,6 @@ local function together(rounds, prepare)
   return downloads
 end
 
--- A NeoVim without an uploader that runs the plugin and has one heartbeat to send.
--- Elsewhere than on Windows, the uploader it can install works.
 local function session(s, before)
   local tests = root .. "/tests"
   s.release:put(("#!/bin/sh\nexec '%s' -l '%s/fake_cli.lua' \"$@\"\n"):format(vim.v.progpath, tests))
@@ -1316,7 +1278,6 @@ local function session(s, before)
     shown = {}
     vim.notify = function(text) shown[#shown + 1] = text end
     require("hackatime.messages").message_seconds = 0.01
-    -- the age of the lock is judged by the real time
     passed = 0
     require("hackatime.clock").now = function() return vim.uv.gettimeofday() + passed end
     install = require("hackatime.install")
@@ -1338,7 +1299,6 @@ local function session(s, before)
       c.wait([[require("hackatime.sender").last]])
       eq("a.txt", c.beats()[1].name)
     end
-    -- and that was the last try
     uv.sleep(200)
     eq(tries, c.lua("return tries"))
   end

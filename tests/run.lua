@@ -35,7 +35,6 @@ local function restore(env)
   end
 end
 
--- runs fn with its own empty folders, so nothing of the user's is touched
 local function isolated(fn)
   local env = vim.fn.environ()
   local ok, result = xpcall(function()

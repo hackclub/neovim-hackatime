@@ -11,10 +11,8 @@ local function fresh()
   for _, name in ipairs({ "cli", "ai_logs", "config" }) do
     package.loaded["hackatime." .. name] = nil
   end
-  -- the uploader installed on this computer must not be found
   uv.os_setenv("PATH", helpers.tmpdir())
   local cli = require("hackatime.cli")
-  -- a busy computer can be slow to start a NeoVim
   eq(5, cli.check_seconds)
   cli.check_seconds = 60
   helpers.write(
@@ -235,13 +233,11 @@ T["reads a long help text to the end"] = function()
   local long = helpers.tmpdir() .. "/long.lua"
   helpers.write(long, 'io.stdout:write(("x"):rep(60000), "\\n  --sync-ai-disabled\\n")')
   for i = 1, 8 do
-    -- the extra argument makes each one a new uploader
     local found = { cmd = { vim.v.progpath, "-l", long, tostring(i) }, flavor = "hackatime", managed = false }
     local done
     cli.check(found, function() done = true end)
     assert(vim.wait(50000, function() return done end, 5), "the check never finished")
     eq(true, cli.supports(found, "--sync-ai-disabled"))
-    -- an unknown answer would say yes here too
     eq(false, cli.supports(found, "--no-such-flag"))
   end
 end
@@ -318,7 +314,6 @@ T["looks in the right order"] = function()
   eq(nil, cli.find())
 
   local function check(file, flavor, is_managed)
-    -- a new file on the PATH may take a moment to be noticed
     package.loaded["hackatime.cli"] = nil
     local found = assert(require("hackatime.cli").find())
     eq(1, #found.cmd)
@@ -391,7 +386,6 @@ T["looking again soon after, when nothing was found, takes under 2 ms"] = functi
   assert(best < 2, ("%.2f ms at best"):format(best))
 end
 
--- runs fn in a folder like an opened project, with programs named like the uploader
 local function in_project(fn)
   local before, dir = uv.cwd(), helpers.tmpdir()
   program(dir .. "/hackatime-cli" .. ext)
@@ -409,7 +403,6 @@ T["skips PATH entries that depend on the working folder"] = function()
     local entries = { ".", "bin", "./bin", empty .. sep .. sep .. empty, sep, sep .. empty, empty .. sep }
     if win then
       vim.list_extend(entries, { ".\\bin", '"bin"', dir:match("^%a:") .. ".", dir:match("^%a:") .. "bin" })
-      -- without a drive letter it means the drive of the working folder
       table.insert(entries, (dir:gsub("^%a:", "")))
     end
     for _, entry in ipairs(entries) do
@@ -417,7 +410,6 @@ T["skips PATH entries that depend on the working folder"] = function()
       uv.os_setenv("PATH", entry)
       assert(cli.find() == nil, "used the PATH entry " .. entry)
     end
-    -- a full path still works, also after a skipped one
     local cli = fresh()
     uv.os_setenv("PATH", "." .. sep .. sep .. dir .. "/bin")
     same_file(dir .. "/bin/hackatime-cli" .. ext, cli.find().cmd[1])

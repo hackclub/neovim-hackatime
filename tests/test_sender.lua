@@ -11,20 +11,17 @@ local fake = { vim.v.progpath, "-l", tests .. "/fake_cli.lua" }
 local function fresh()
   local old = package.loaded["hackatime.cli"]
   if old then
-    -- a timer left by the last test must find nothing to run
     old.find = function() end
   end
   for _, name in ipairs({ "sender", "cli", "ai_logs", "config" }) do
     package.loaded["hackatime." .. name] = nil
   end
-  -- the uploader installed on this computer must not be found
   uv.os_setenv("PATH", helpers.tmpdir())
   local log = helpers.tmpdir() .. "/log"
   uv.os_setenv("FAKE_CLI_LOG", log)
   local cli = require("hackatime.cli")
   cli.override = fake
   cli.check_seconds = 60
-  -- a computer where AI logs already have a start date; test_ai_logs.lua has the others
   helpers.write(
     uv.os_getenv("WAKATIME_HOME") .. "/wakatime-internal.cfg",
     "[internal]\nai_logs_last_parsed_at = 2026-01-02T03:04:05Z\n"
@@ -63,7 +60,6 @@ local function wait_runs(log, count)
   return list
 end
 
--- every file in the runs, in the order given
 local function entities(list)
   local names = {}
   for _, run in ipairs(list) do
@@ -104,7 +100,6 @@ T["keeps names with accents, spaces and emoji"] = function()
     end
     sender.flush()
   end
-  -- the first one alone, then one batch for each name
   local list = wait_runs(log, 4)
   local in_flags, in_stdin = {}, {}
   for _, run in ipairs(list) do
@@ -124,7 +119,6 @@ T["keeps names with accents, spaces and emoji"] = function()
   end
 end
 
--- runs fn with uploaders that only note when they were started
 local function with_start_times(fn)
   local spawn, times = uv.spawn, {}
   uv.spawn = function()
@@ -148,7 +142,6 @@ T["sends a later heartbeat when the wait is over, with no other event"] = functi
     vim.wait(10000, function() return #times == 2 end, 5)
     eq(2, #times)
     local gap = times[2] - times[1]
-    -- a busy computer can be late, but not early
     assert(gap >= 0.49 and gap < 3, "gap was " .. gap)
   end)
 end
@@ -288,7 +281,6 @@ T["checks for the AI log option in the background before sending"] = function()
   end
 end
 
--- a busy computer can be slow once or twice, so the best of a few tries counts
 local function assert_quick(fn)
   local best = math.huge
   for _ = 1, 4 do
@@ -331,7 +323,6 @@ local function read(path)
   return text
 end
 
--- runs code in a second NeoVim that quits at once; the uploader starts reading only after that NeoVim is gone
 local function quit_after(code, log)
   local dir = helpers.tmpdir()
   local gate = dir .. "/gone"
@@ -398,7 +389,6 @@ local function quit_right_after(count, folder)
   end, 20)
   eq(count, vim.tbl_count(seen))
   eq(true, seen[folder .. count])
-  -- one when the first heartbeat came, and at most one more on quit
   assert(starts <= 2, starts .. " uploaders were started")
   return took
 end
@@ -433,7 +423,6 @@ T["a heartbeat made while quitting starts one uploader"] = function()
   eq(1, starts)
 end
 
--- uploaders that end after some time, or never; notes each batch given
 local function with_uploaders(ends_after, fn)
   local cli = require("hackatime.cli")
   local spawn, args = uv.spawn, cli.args
@@ -481,7 +470,6 @@ T["uploads that do not end are handed over once, oldest first"] = function()
       sender.flush_on_exit()
       took = (uv.hrtime() - start) / 1e6
       eq(7, #batches)
-      -- elsewhere the first uploaders outlive NeoVim
       eq(win and { "/1", "/2", "/3", "/4", "/5", "/6", "/7" } or { "/7" }, batches[7])
       sender.flush_on_exit()
       eq(7, #batches)
@@ -502,7 +490,6 @@ local function files(dir)
   return list
 end
 
--- queues heartbeats without starting anything
 local function queued(count)
   local sender, cli, log = fresh()
   cli.override = nil

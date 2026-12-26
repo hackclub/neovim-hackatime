@@ -1,4 +1,3 @@
--- stands in for the uploader: writes down what it was given
 local uv = vim.uv
 
 local function env(name)
@@ -18,12 +17,10 @@ elseif arg[1] == "--version" then
   io.stdout:write("v9.8.7\n")
   os.exit(0)
 elseif arg[1] == "--today" then
-  -- in a file of its own, as these runs are not heartbeats
   write_down(assert(uv.os_getenv("FAKE_CLI_LOG")) .. ".today", vim.list_slice(arg))
   io.stdout:write(env("FAKE_CLI_TODAY"), "\n")
   os.exit(tonumber(env("FAKE_CLI_EXIT")) or 0)
 elseif arg[1] == "--config" then
-  -- --config <file> --config-section <section> --config-write <key>=<value>
   write_down(assert(uv.os_getenv("FAKE_CLI_LOG")) .. ".config", vim.list_slice(arg))
   uv.sleep(tonumber(env("FAKE_CLI_WRITE_SLEEP")) or 0)
   io.stdout:write(env("FAKE_CLI_WRITE_PRINTS"))

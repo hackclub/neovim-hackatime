@@ -31,7 +31,6 @@ function M.new(opts)
   }, R)
 end
 
--- a time later than now means the clock went back, so it counts as long ago
 local function since(time, now)
   if not time or time > now then
     return math.huge
@@ -50,7 +49,6 @@ function R:set_state(name, on)
   end
 end
 
--- there are no timers here, so a finished typing pause is noticed on the next call
 function R:update_ai(now)
   if self.typing_count >= AI_TYPING and since(self.last_typing, now) >= AI_PAUSE then
     self:set_state("ai", false)
@@ -129,7 +127,6 @@ function R:note(kind, now, file, lines)
   end
   present = present or (self.ai and kind == "text")
 
-  -- after the lines are counted: what AI wrote just before a save is still AI's
   local switched = self.noted_file ~= nil and self.noted_file ~= file
   self.noted_file = file
   if kind == "save" or switched then
@@ -165,7 +162,6 @@ function R:category()
   end
 end
 
--- returns whether this save repeats the one before it
 function R:record_save(now, snap)
   local before = self.saves[snap.entity]
   self.saves[snap.entity] = { time = now, lineno = snap.lineno, cursorpos = snap.cursorpos }
@@ -196,7 +192,6 @@ function R:heartbeat(now, snap, is_save)
   return beat
 end
 
--- does not check that a person is there: call it only after note() said so
 function R:decide(now, snap, is_save)
   self:update_ai(now)
   is_save = is_save == true

@@ -1,11 +1,10 @@
 local M = {}
 
 local guard, changed
-local sessions = {} -- the ones that are running
+local sessions = {}
 local listening = false
-local broken = false -- nvim-dap is not what is expected, so it is left alone
+local broken = false
 
--- changed() is called when a session starts or ends
 function M.start(opts)
   guard, changed = opts.guard, opts.changed
 end
@@ -17,7 +16,6 @@ local function session_listener(running)
   end)
 end
 
--- nvim-dap may be loaded at any time
 local function watch_dap()
   local dap = package.loaded.dap
   if listening or type(dap) ~= "table" or not dap.listeners then

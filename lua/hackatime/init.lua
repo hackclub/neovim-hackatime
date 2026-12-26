@@ -1,6 +1,5 @@
 local M = {}
 
--- NeoVim before 0.10 cannot load the rest; plugin/hackatime.lua says so
 local supported = vim.fn.has("nvim-0.10") == 1
 
 local ai_modules = {
@@ -27,7 +26,6 @@ end
 
 local started = false
 
--- may be called again to change options
 function M.setup(opts)
   if not supported then
     return
@@ -40,7 +38,6 @@ function M.setup(opts)
   end
 end
 
--- today's time as last known, for a status line
 function M.status()
   return supported and require("hackatime.ui").status() or ""
 end

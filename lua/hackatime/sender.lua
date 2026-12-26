@@ -5,17 +5,17 @@ local uv = vim.uv
 
 local M = {
   batch_seconds = 30,
-  last = nil, -- { code, time } of the last upload that ended
+  last = nil,
   on_result = function(code) end,
-  problem = nil, -- why the uploader could not be started last time, for :HackatimeInfo
+  problem = nil,
   on_problem = function() end,
 }
 
 local windows = vim.fn.has("win32") == 1
 local limit = 500
 local queue = {}
-local sending = {} -- batches that would be lost if NeoVim ended now, oldest first
-local start_ms = 0 -- how long starting the last uploader took
+local sending = {}
+local start_ms = 0
 local tried, waiting, checking
 
 local function ms_since(time)
@@ -36,7 +36,6 @@ local function forget(batch)
   end
 end
 
--- NeoVim empties its own temporary folder on quit, so the file goes elsewhere
 local function quit_folder()
   local dir = vim.fn.stdpath("cache") .. "/hackatime"
   vim.fn.mkdir(dir, "p", tonumber("700", 8))
@@ -50,7 +49,6 @@ local function quit_folder()
   return dir
 end
 
--- a file can hold any amount before the uploader starts reading; a pipe cannot
 local function store(text)
   local ok, dir = pcall(quit_folder)
   if not ok then
@@ -75,7 +73,6 @@ local function quit_environment()
   if not windows then
     return nil
   end
-  -- the uploader would open a visible window to look for WSL
   local list = { "WAKATIME_WSL=off" }
   for name, value in pairs(uv.os_environ()) do
     if name:upper() ~= "WAKATIME_WSL" then
@@ -93,7 +90,6 @@ local function start(found, batch, quitting)
     fd, path = store(text)
   end
   local stdin = not fd and uv.new_pipe() or nil
-  -- on Windows, programs started by a detached uploader open visible windows
   local detached = quitting or not windows
   local process, problem
   process, problem = uv.spawn(found.cmd[1], {
@@ -165,7 +161,6 @@ local function tick()
   end
 end
 
--- while quitting, flush_on_exit takes everything
 local function is_quitting()
   return vim.v.exiting ~= vim.NIL
 end
@@ -214,16 +209,13 @@ function M.push(heartbeat)
   tick()
 end
 
--- hands over what is left to an uploader that keeps running after NeoVim
 function M.flush_on_exit()
   local began = uv.hrtime()
-  -- waits until this many milliseconds after the start, or until nothing can be lost
   local function wait(limit_ms)
     vim.wait(math.max(0, math.floor(limit_ms - ms_since(began))), function()
       return #sending == 0
     end, 5, true)
   end
-  -- an upload that ends now needs no second one; where starting is slow, less time is left for this
   wait(math.min(250, 400 - 2 * start_ms))
   local left = {}
   for _, batch in ipairs(sending) do

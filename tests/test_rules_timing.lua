@@ -28,7 +28,6 @@ local function snap(over)
   return s
 end
 
--- a person does something at t, and the plugin looks at the file
 local function beater(r)
   return function(kind, t, over)
     local s = snap(over)

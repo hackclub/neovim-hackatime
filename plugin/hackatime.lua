@@ -2,7 +2,6 @@ if vim.g.loaded_hackatime ~= nil then
   return
 end
 vim.g.loaded_hackatime = 1
--- 'autochdir' changes the working folder once NeoVim has started
 if vim.v.vim_did_enter == 0 then
   vim.g.hackatime_started_in = vim.fn.getcwd()
 end
@@ -24,7 +23,6 @@ else
   end, { desc = "Show how Hackatime is doing" })
 end
 
--- after the first screen, so opening NeoVim takes no longer
 if vim.v.vim_did_enter == 1 then
   vim.schedule(start)
 else
@@ -32,6 +30,5 @@ else
     _G.hackatime_start = nil
     vim.schedule(start)
   end
-  -- the way that old versions know too
   vim.cmd("autocmd VimEnter * ++once lua hackatime_start()")
 end

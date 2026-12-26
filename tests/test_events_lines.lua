@@ -10,14 +10,12 @@ local function case(name, opts, fn)
   end
 end
 
--- the last heartbeat must be a save of a file with this many lines
 local function saved(c, name, lines, human)
   c.keys(":w<CR>")
   local beat = c.last()
   eq({ name, true, lines, human }, { beat.name, beat.is_write, beat.lines, beat.human })
 end
 
--- without a save, lines only count if the change itself was seen
 local function sees_typing(c, name)
   c.keys("dd")
   c.tick(130)
@@ -184,8 +182,6 @@ case("inserts are measured without the space around them", {}, function(c)
   eq(0, reads)
 end)
 
--- a script's edit that is followed at once by something else
-
 local add20 = "vim.api.nvim_buf_set_lines(0, 0, 0, false, vim.fn['repeat']({ 'new' }, 20)) "
 
 case("lines a script adds and saves are not counted", {}, function(c)
@@ -250,7 +246,6 @@ end)
 
 T["a person's edit and :wq in one command counts"] = function()
   local c = h.child()
-  -- an upload that has not ended when NeoVim quits is sent again
   assert(h.wait(20, function()
     return c.lua("return require('hackatime.sender').last ~= nil")
   end))
@@ -258,8 +253,6 @@ T["a person's edit and :wq in one command counts"] = function()
   eq({ "a.txt save" }, c.brief(1))
   eq(-1, c.last().human)
 end
-
--- NeoVim being busy between an edit and the next event
 
 case("lines typed ahead of a slow NeoVim count", {}, function(c)
   c.lua("vim.api.nvim_buf_attach(0, false, { on_lines = function() child.tick(3) end })")
@@ -299,8 +292,6 @@ case("lines a script adds soon after a command was begun are not counted", {}, f
   c.keys("w<CR>")
   eq({ 30, nil }, { c.last().lines, c.last().human })
 end)
-
--- where the person is
 
 local visit_b = [[
   vim.fn.bufload("b.txt")
@@ -369,7 +360,7 @@ case("commands from the command-line window count", {}, function(c)
   c.keys("q:")
   c.keys("kk<CR>")
   eq(8, c.lua("return vim.api.nvim_buf_line_count(0)"))
-  c.keys("j") -- a second save in the same place would be left out
+  c.keys("j")
   c.keys("q:")
   c.keys("?w<CR>")
   c.keys("<CR>")
@@ -404,8 +395,6 @@ case("a macro after a very large edit in the same command is nobody's", {}, func
   c.keys(":%s/line/other/ | normal 5@q<CR>")
   saved(c, "a.txt", 205, nil)
 end)
-
--- pasting from the terminal, which sends no keys
 
 case("a paste in normal mode is the person's", {}, function(c)
   c.tick(5)
@@ -475,7 +464,6 @@ case("a paste with no text at all is not a person", {}, function(c)
   c.lua("vim.paste({}, -1)")
   script()
   eq({ "a.txt" }, c.brief())
-  -- also after a paste that was given up
   c.paste("x", 1)
   c.settle()
   local before = #c.beats()
@@ -483,7 +471,6 @@ case("a paste with no text at all is not a person", {}, function(c)
   c.paste("")
   script()
   eq(before, #c.beats())
-  -- one line break is text
   c.paste("\n")
   eq(before + 1, #c.beats())
 end)
@@ -586,7 +573,6 @@ case("a change in every line of a large file is looked at only a few times", {},
   eq(true, reads > 0 and reads <= 100)
 end)
 
--- drawing 10,000 moves alone can take most of a minute on a busy computer
 case("10,000 moves in a large file are cheap", { limit = 120 }, function(c)
   c.lua(large_file)
   c.tick(130)
@@ -604,8 +590,6 @@ case("10,000 moves in a large file are cheap", { limit = 120 }, function(c)
   ]])
   assert(ms < 2000, ("took %d ms"):format(ms))
 end)
-
--- staying out of the way
 
 case("while blocked only input is noticed", { files = { "a.txt", "b.txt" } }, function(c)
   c.lua("child.reason = 'disabled' child.events.blocked = function() return child.reason end")

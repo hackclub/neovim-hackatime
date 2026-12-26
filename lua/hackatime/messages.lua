@@ -1,10 +1,9 @@
 local config = require("hackatime.config")
 local api, uv = vim.api, vim.uv
 
--- what the person is told, and the reasons and settings that decide it
 local M = {
-  message_seconds = 8, -- how long a message stays before the next one
-  reread_seconds = 1, -- how old an answer from the settings file may be
+  message_seconds = 8,
+  reread_seconds = 1,
   old_plugin = 'Hackatime: not recording. Remove "wakatime/vim-wakatime" from your plugins and restart NeoVim.',
   no_key = "Hackatime: API key missing or wrong. See https://hackatime.hackclub.com/setup",
 }
@@ -17,7 +16,6 @@ end
 
 local settings_cache
 
--- the switches in the settings file
 function M.settings()
   local now = M.seconds()
   if not settings_cache or now - settings_cache.time >= M.reread_seconds then
@@ -35,13 +33,11 @@ function M.short(path)
   return vim.fn.fnamemodify(path, ":~")
 end
 
--- whether a program that NeoVim runs inside of has set this variable
 local function inside(name)
   local value = vim.g[name]
   return value ~= nil and value ~= false and value ~= 0
 end
 
--- why nothing is recorded, and whether the old plugin is the cause
 function M.reason()
   if M.settings().disabled then
     return "disabled = true is set in " .. M.short(config.file()), false
@@ -67,8 +63,6 @@ local secret_names = {
 }
 local key_pattern = ("%x"):rep(8) .. ("%-" .. ("%x"):rep(4)):rep(3) .. "%-%x+"
 
--- a secret, and the parts of it that are secret on their own: a proxy can be
--- "https://user:password@host" or "domain\\user:password"
 local function add_secret(list, secret)
   local address = secret:gsub("^%w+://", "")
   local login = address:match("^(.*)@") or address:find("\\", 1, true) and address or ""
@@ -79,7 +73,6 @@ local function add_secret(list, secret)
   end
 end
 
--- one line of text without the API key, proxies or passwords in addresses
 function M.clean(text)
   text = tostring(text):gsub("%s*[\r\n]+%s*", " ")
   local secrets = {}
@@ -110,7 +103,6 @@ function M.log(text)
   end)
 end
 
--- whether there is a settings file that cannot be opened
 local function cannot_open()
   local path = config.file()
   local stat = uv.fs_stat(path)
@@ -128,25 +120,20 @@ function M.unreadable()
   return ("Hackatime: could not read %s."):format(config.file())
 end
 
--- what to say when there is no working key, and an id for M.once
 function M.key_problem()
-  -- the key may well be in there
   if cannot_open() then
     return M.unreadable(), "config"
   end
   return M.no_key, "key"
 end
 
--- a message now would get in the way of a command being typed or a prompt
 local function busy()
   return vim.fn.mode():match("^[cr]") ~= nil
 end
 
--- The command line made taller for a message, by tab: each has its own height,
--- and a new tab copies that of the tab it is opened from.
-local taller = {} -- height: the one made, before: the one to give back
+local taller = {}
 local giving_back = false
-local latest = 0 -- the message that decides when the space is given back
+local latest = 0
 
 local function give_back(message)
   if message ~= latest then
@@ -180,7 +167,6 @@ local function watch_tabs()
       taller[api.nvim_get_current_tabpage()] = taller[parent]
     end,
   })
-  -- the other tabs get theirs when the person goes there
   api.nvim_create_autocmd("TabEnter", {
     group = group,
     callback = function()
@@ -191,7 +177,6 @@ local function watch_tabs()
   })
 end
 
--- NeoVim's own messages ask for a key press when they do not fit
 local function make_room(text)
   local source = debug.getinfo(vim.notify, "S").source
   if source ~= "?" and not source:find("^@?vim/") then
@@ -200,10 +185,8 @@ local function make_room(text)
   local tab, now = api.nvim_get_current_tabpage(), vim.o.cmdheight
   local mine = taller[tab]
   if mine and mine.height ~= now then
-    -- the person has chosen another height since
     mine, taller[tab] = nil, nil
   end
-  -- the end of the last line is used for other things
   local height = math.ceil((vim.fn.strdisplaywidth(text) + 13) / vim.o.columns)
   if height > vim.o.lines / 2 or (height <= now and not mine) then
     return
@@ -224,7 +207,6 @@ local function is_ready()
   return vim.v.vim_did_enter == 1 and #api.nvim_list_uis() > 0
 end
 
--- runs fn once NeoVim has started and has a window
 function M.when_ready(fn)
   if is_ready() then
     return vim.schedule(fn)
@@ -233,7 +215,6 @@ function M.when_ready(fn)
   id = api.nvim_create_autocmd({ "VimEnter", "UIEnter" }, {
     callback = function()
       if is_ready() then
-        -- both events may come
         api.nvim_del_autocmd(id)
         vim.schedule(fn)
       end
@@ -241,7 +222,6 @@ function M.when_ready(fn)
   })
 end
 
--- shows a message as soon as that disturbs nothing, then calls done after a while
 function M.show(text, level, done)
   local function again()
     M.show(text, level, done)
@@ -270,7 +250,6 @@ local function show_next()
   end
 end
 
--- shows a message, unless one with this id was shown before
 function M.once(id, text, level)
   if said[id] then
     return
