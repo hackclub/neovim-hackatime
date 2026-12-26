@@ -557,7 +557,8 @@ T["a write that hung is stopped by quitting"] = function()
   assert_quick(function()
     local s = fresh()
     uv.os_setenv("FAKE_CLI_WRITE_SLEEP", "60000")
-    local took, kinds, pids = session("/a", "ai_logs.problem", "ai_logs.write_seconds, ai_logs.hung_seconds = 0.05, 0.05")()
+    -- 0, as the other time can be over a little early when a program starts slowly
+    local took, kinds, pids = session("/a", "ai_logs.problem", "ai_logs.write_seconds, ai_logs.hung_seconds = 0.05, 0")()
     local stopped = vim.wait(2000, function() return uv.kill(pids[1], 0) ~= 0 end, 5)
     if not stopped then
       uv.kill(pids[1], "sigkill")
