@@ -33,13 +33,17 @@ local function beater(r)
   return function(kind, t, over)
     local s = snap(over)
     r:input(t)
-    eq(true, r:note(kind, t, s.entity, s.lines))
+    if not r:note(kind, t, s.entity, s.lines) then
+      error("expected a person to be there", 2)
+    end
     return r:decide(t, s, kind == "save")
   end
 end
 
 local function made(beat)
-  assert(beat, "expected a heartbeat, got none")
+  if not beat then
+    error("expected a heartbeat, got none", 2)
+  end
   return beat
 end
 
@@ -152,6 +156,21 @@ T["setting the state it already has changes nothing"] = function()
   r:set_debugging(false, 103)
   r:set_building(false, 103)
   eq(nil, beat("move", 103))
+end
+
+T["any value but false and nil means on"] = function()
+  for _, name in ipairs({ "set_debugging", "set_building" }) do
+    local r = new()
+    local beat = beater(r)
+    r[name](r, nil, 99)
+    made(beat("move", 100))
+    r[name](r, nil, 101)
+    eq(nil, beat("move", 101))
+    r[name](r, 1, 102)
+    made(beat("move", 102))
+    r[name](r, true, 103)
+    eq(nil, beat("move", 103))
+  end
 end
 
 T["a save makes a heartbeat at any time"] = function()
