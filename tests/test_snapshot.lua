@@ -540,6 +540,58 @@ return {
     eq("proj", share_project("\\\\server\\share\\proj"))
   end),
 
+  ["with 'autochdir' the project is the folder NeoVim started in"] = function()
+    local c = h.child()
+    for _, file in ipairs({ "src/b.txt", "src/deep/c.txt" }) do
+      h.write(c.dir .. "/" .. file, "one\n")
+    end
+    local function projects(first)
+      local list = {}
+      for i, beat in ipairs(c.beats()) do
+        list[#list + 1] = i >= first and (beat.name .. " " .. (beat.project or "-")) or nil
+      end
+      return list
+    end
+    c.lua("vim.o.autochdir = true")
+    c.keys(":e src/b.txt<CR>")
+    eq("src", c.lua("return vim.fs.basename((vim.fn.getcwd():gsub('\\\\', '/')))"))
+    c.keys(":e deep/c.txt<CR>")
+    h.write(vim.fs.dirname(c.dir) .. "/out.txt", "one\n")
+    c.keys(":e ../../../out.txt<CR>")
+    eq({ "a.txt work", "b.txt work", "c.txt work", "out.txt -" }, projects(1))
+    -- without it, the working folder of now is what counts
+    c.lua("vim.o.autochdir = false")
+    c.lua("vim.cmd.cd(vim.fn.fnameescape(...))", c.dir .. "/src")
+    c.keys(":e deep/c.txt<CR>")
+    eq({ "c.txt src" }, projects(5))
+  end,
+
+  ["with 'autochdir', the folder is known only if it was seen in time"] = function()
+    for noted, expected in pairs({ [false] = "-", [true] = "work" }) do
+      local c = h.child({ setup = false })
+      h.write(c.dir .. "/src/b.txt", "one\n")
+      if noted then
+        c.lua("vim.g.hackatime_started_in = vim.fn.getcwd()")
+      end
+      c.lua("vim.o.autochdir = true; vim.cmd.edit('src/b.txt'); child.setup()")
+      eq({ noted, expected }, { noted, c.last().project or "-" })
+    end
+  end,
+
+  ["with 'autochdir', starting in the home folder gives no project"] = function()
+    local c = h.child({ setup = false })
+    h.write(c.dir .. "/src/b.txt", "one\n")
+    c.lua([[
+      vim.uv.os_setenv("HOME", ...)
+      vim.uv.os_setenv("USERPROFILE", ...)
+      vim.g.hackatime_started_in = ...
+      vim.o.autochdir = true
+      vim.cmd.edit("src/b.txt")
+      child.setup()
+    ]], c.dir)
+    eq(nil, c.last().project)
+  end,
+
   ["does not treat WAKATIME_HOME as the home folder"] = case(function(dir)
     uv.os_setenv("WAKATIME_HOME", dir .. "/proj")
     eq("proj", project(dir .. "/proj", dir .. "/proj/a.lua"))

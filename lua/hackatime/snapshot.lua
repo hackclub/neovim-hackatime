@@ -1,18 +1,12 @@
+local config = require("hackatime.config")
 local api, uv = vim.api, vim.uv
 local M = {}
 
 local windows = vim.fn.has("win32") == 1
 local new_utfindex = vim.fn.has("nvim-0.11") == 1
 
-local function is_absolute(path)
-  if windows then
-    return path:match("^%a:[/\\]") ~= nil or path:match("^[/\\][/\\]") ~= nil
-  end
-  return path:sub(1, 1) == "/"
-end
-
 local function absolute(name)
-  if is_absolute(name) then
+  if config.absolute(name) then
     return name
   end
   if windows and name:match("^[/\\]") then
@@ -21,7 +15,7 @@ local function absolute(name)
   else
     name = vim.fn.fnamemodify(name, ":p")
   end
-  return is_absolute(name) and name or nil
+  return config.absolute(name) and name or nil
 end
 
 -- NeoVim puts the working folder before schemes it does not know, such as s3://.
@@ -174,8 +168,21 @@ local function is_root(folder)
   return folder == "" or folder:match("^%a:$") ~= nil or (windows and folder:match("^//[^/]+/[^/]+$") ~= nil)
 end
 
+-- The folder NeoVim started in, for 'autochdir', which moves the working folder
+-- along with every file. plugin/hackatime.lua notes it, as this file can load too late.
+local started_in = vim.g.hackatime_started_in
+if not started_in and (vim.v.vim_did_enter == 0 or not vim.o.autochdir) then
+  started_in = vim.fn.getcwd()
+end
+
 local function project(path)
   local cwd = vim.fn.getcwd()
+  if vim.o.autochdir then
+    cwd = started_in
+  end
+  if not cwd then
+    return nil
+  end
   local folder = comparable(cwd)
   if is_root(folder) or common_folders()[folder] then
     return nil
