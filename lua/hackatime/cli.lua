@@ -1,14 +1,15 @@
+local ai_logs = require("hackatime.ai_logs")
 local config = require("hackatime.config")
 local uv = vim.uv
 local M = {
   version = "1.0.0",
+  server = "https://hackatime.hackclub.com/api/hackatime/v1",
   override = nil, -- a command to run instead, for tests
   check_seconds = 5,
 }
 
 local windows = vim.fn.has("win32") == 1
 local extension = windows and ".exe" or ""
-local server = "https://hackatime.hackclub.com/api/hackatime/v1"
 
 function M.plugin()
   local v = vim.version()
@@ -115,65 +116,80 @@ function M.supports(found, flag)
   return help == nil or (help .. " "):find(vim.pesc(flag) .. "[^%w-]") ~= nil
 end
 
--- reads the uploader's --help in the background, unless that was done before, then calls done
-function M.check(found, done)
-  local id = identity(found)
-  if answers[id] then
-    return done()
-  end
+-- Runs the uploader in the background for at most this many seconds. Calls
+-- done(code, output) once it has ended and all of its output is in; vim.system
+-- in 0.10 stops reading at the exit. The code is 124 when it took too long.
+-- Gives back false if it cannot be started; done is not called then.
+function M.run(found, args, seconds, done)
   local output, chunks = uv.new_pipe(), {}
   local timer, process = uv.new_timer(), nil
-  local ended, finished
+  local code, ended, finished
 
-  -- both the exit and the end of the output are needed: vim.system in 0.10
-  -- stops reading at the exit, and half a help text looks like a clean answer
-  local function finish(help)
+  local function finish(result)
     if finished then
       return
     end
     finished = true
     timer:close()
     output:close()
-    if help and help ~= "" then
-      answers[id] = help
-    end
-    vim.schedule(done)
+    vim.schedule(function()
+      done(result, table.concat(chunks))
+    end)
   end
 
   process = uv.spawn(found.cmd[1], {
-    args = vim.list_extend(vim.list_slice(found.cmd, 2), { "--help" }),
+    args = vim.list_extend(vim.list_slice(found.cmd, 2), args),
     stdio = { nil, output },
     hide = true,
-  }, function(code, signal)
+  }, function(exit_code, signal)
     process:close()
-    if code ~= 0 or signal ~= 0 then
-      finish()
-    elseif ended then
-      finish(table.concat(chunks))
-    end
     process = nil
+    code = signal ~= 0 and exit_code == 0 and 128 + signal or exit_code
+    if ended or code ~= 0 then
+      finish(code)
+    end
   end)
   if not process then
-    return finish()
+    timer:close()
+    output:close()
+    return false
   end
   output:read_start(function(err, data)
     if err then
-      finish()
+      finish(1)
     elseif data then
       table.insert(chunks, data)
     else
       ended = true
-      if not process then
-        finish(table.concat(chunks))
+      if code then
+        finish(code)
       end
     end
   end)
-  timer:start(M.check_seconds * 1000, 0, function()
+  timer:start(math.floor(seconds * 1000), 0, function()
     if process then
       process:kill("sigkill")
     end
-    finish()
+    finish(124)
   end)
+  return true
+end
+
+-- reads the uploader's --help in the background, unless that was done before, then calls done
+function M.check(found, done)
+  local id = identity(found)
+  if answers[id] then
+    return done()
+  end
+  local started = M.run(found, { "--help" }, M.check_seconds, function(code, help)
+    if code == 0 and help ~= "" then
+      answers[id] = help
+    end
+    done()
+  end)
+  if not started then
+    vim.schedule(done)
+  end
 end
 
 local function count(value)
@@ -227,9 +243,9 @@ function M.args(found, heartbeats)
     table.insert(args, "--is-unsaved-entity")
   end
   if found.flavor == "wakatime" and not config.get("api_url") then
-    add("--api-url", server)
+    add("--api-url", M.server)
   end
-  if not config.options.ai_transcripts and M.supports(found, "--sync-ai-disabled") then
+  if not ai_logs.ready() and M.supports(found, "--sync-ai-disabled") then
     table.insert(args, "--sync-ai-disabled")
   end
   if #heartbeats == 1 then

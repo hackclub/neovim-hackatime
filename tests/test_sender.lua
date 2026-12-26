@@ -14,7 +14,7 @@ local function fresh()
     -- a timer left by the last test must find nothing to run
     old.find = function() end
   end
-  for _, name in ipairs({ "sender", "cli", "config" }) do
+  for _, name in ipairs({ "sender", "cli", "ai_logs", "config" }) do
     package.loaded["hackatime." .. name] = nil
   end
   -- the uploader installed on this computer must not be found
@@ -24,6 +24,11 @@ local function fresh()
   local cli = require("hackatime.cli")
   cli.override = fake
   cli.check_seconds = 60
+  -- a computer where AI logs already have a start date; test_ai_logs.lua has the others
+  helpers.write(
+    uv.os_getenv("WAKATIME_HOME") .. "/wakatime-internal.cfg",
+    "[internal]\nai_logs_last_parsed_at = 2026-01-02T03:04:05Z\n"
+  )
   return require("hackatime.sender"), cli, log
 end
 
@@ -239,6 +244,14 @@ T["does not mind an uploader that never reads and prints a lot"] = function()
   sender.flush()
   vim.wait(20000, function() return result end, 5)
   eq(7, result)
+end
+
+T["starts nothing but the upload when AI logs have a start date"] = function()
+  local sender, _, log = fresh()
+  sender.push(heartbeat("/a"))
+  local run = wait_runs(log, 1)[1]
+  eq(false, vim.tbl_contains(run.args, "--sync-ai-disabled"))
+  eq(nil, (uv.fs_stat(log .. ".config")))
 end
 
 T["checks for the AI log option in the background before sending"] = function()

@@ -1,6 +1,6 @@
+local ai_logs = require("hackatime.ai_logs")
 local cli = require("hackatime.cli")
 local clock = require("hackatime.clock")
-local config = require("hackatime.config")
 local uv = vim.uv
 
 local M = {
@@ -189,13 +189,17 @@ function M.flush()
     tried = uv.hrtime() / 1e9
     return tick()
   end
-  if config.options.ai_transcripts then
-    return send(found)
-  end
   checking = true
-  cli.check(found, function()
+  local function finish()
     checking = false
     send(found)
+  end
+  ai_logs.prepare(found, function()
+    if is_quitting() or ai_logs.ready() then
+      finish()
+    else
+      cli.check(found, finish)
+    end
   end)
 end
 
@@ -226,6 +230,7 @@ function M.flush_on_exit()
   if found and start(found, left, true) then
     wait(450)
   end
+  ai_logs.stop()
 end
 
 return M

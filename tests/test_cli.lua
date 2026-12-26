@@ -8,14 +8,19 @@ local T = {}
 local fake = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fake_cli.lua"
 
 local function fresh()
-  package.loaded["hackatime.cli"] = nil
-  package.loaded["hackatime.config"] = nil
+  for _, name in ipairs({ "cli", "ai_logs", "config" }) do
+    package.loaded["hackatime." .. name] = nil
+  end
   -- the uploader installed on this computer must not be found
   uv.os_setenv("PATH", helpers.tmpdir())
   local cli = require("hackatime.cli")
   -- a busy computer can be slow to start a NeoVim
   eq(5, cli.check_seconds)
   cli.check_seconds = 60
+  helpers.write(
+    uv.os_getenv("WAKATIME_HOME") .. "/wakatime-internal.cfg",
+    "[internal]\nai_logs_last_parsed_at = 2026-01-02T03:04:05Z\n"
+  )
   return cli, require("hackatime.config")
 end
 
@@ -154,6 +159,7 @@ end
 T["gives wakatime-cli the server address unless the config has one"] = function()
   local cli = fresh()
   local url = "https://hackatime.hackclub.com/api/hackatime/v1"
+  eq(url, cli.server)
   eq(url, value(cli.args(wakatime, { heartbeat() }), "--api-url"))
   eq(nil, value(cli.args(hackatime, { heartbeat() }), "--api-url"))
   helpers.write(uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg", "[settings]\napi_url = https://example.test/api\n")
@@ -188,6 +194,16 @@ T["asks for AI logs to be skipped only when they are off and the uploader can"] 
   assert(vim.wait(50000, function() return done end, 5), "the check never finished")
   eq(false, cli.supports(found, flag))
   eq(false, passed())
+end
+
+T["asks for AI logs to be skipped until they have a start date"] = function()
+  local cli = fresh()
+  local function passed()
+    return vim.tbl_contains(cli.args(hackatime, { heartbeat() }), "--sync-ai-disabled")
+  end
+  eq(false, passed())
+  helpers.write(uv.os_getenv("WAKATIME_HOME") .. "/wakatime-internal.cfg", "[internal]\n")
+  eq(true, passed())
 end
 
 T["remembers a clean answer"] = function()
