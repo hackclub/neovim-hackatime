@@ -57,6 +57,8 @@ local function wait()
   timer:start(M.wait_ms, 0, on_time)
 end
 
+-- For everything that can lead to a heartbeat: tells the rules about it, and
+-- decides a moment later whether to make one.
 local function happened(kind)
   -- An edit no event has told about yet comes first, by the rules for text.
   -- Otherwise a script's edit would look like the person's.
@@ -69,14 +71,18 @@ local function happened(kind)
   end
 end
 
--- the same for what does not go through happened()
+-- Reports an edit that no event has told about yet, as happened() does by itself.
+-- Call this first for anything else that changes how an edit is judged, such as a
+-- key, a paste or a save.
 local function settle()
   if edits.is_waiting(current) then
     happened("text")
   end
 end
 
--- the same, but only the lines count: it asks for no heartbeat
+-- Reports such an edit too, but leads to no heartbeat: only its lines are counted.
+-- Call this when the person goes to another file or a build starts, as that makes
+-- a heartbeat of its own.
 local function settle_lines()
   if edits.is_waiting(current) then
     note("text")
@@ -128,9 +134,18 @@ local function on(kind)
 end
 
 -- A paste from the terminal is a person, but sends no keys. A long one comes in
--- pieces, which count as one edit once the last piece is in.
-local function pasted(phase)
+-- pieces, which count as one edit once the last piece is in. Any piece can be
+-- empty, but a paste without any text is not a person.
+local function pasted(lines, phase)
   if edits.in_macro() then
+    return
+  end
+  if phase ~= 2 and phase ~= 3 then
+    -- a new paste; one before it may have been given up
+    pasting = false
+  end
+  local empty = #lines == 0 or (#lines == 1 and lines[1] == "")
+  if empty and not pasting then
     return
   end
   if not pasting then
@@ -148,8 +163,8 @@ end
 local function listen_for_pastes()
   local paste, notice = vim.paste, guard(pasted)
   vim.paste = function(...)
-    -- only the phase: the text is not looked at
-    notice((select(2, ...)))
+    -- only whether there is any text matters, not what it says
+    notice(...)
     return paste(...)
   end
 end
