@@ -5,6 +5,7 @@ local M = {}
 
 local READ_LIMIT = 4096
 local MAX_CHANGES = 100
+local MAX_DELAY = 120
 
 local rules, guard, allowed, is_current
 local buffers = {} -- by number: { path, stale, edit }
@@ -66,10 +67,15 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
     return
   end
   local size = measure(buf, row, col, rows, cols, bytes)
+  local changes = edit.changes + 1
+  -- Not known for a full edit, as later changes are not looked at. Changes while
+  -- a command is being typed are not the person's, so those get no time either.
+  local timed = changes < MAX_CHANGES and api.nvim_get_mode().mode ~= "c"
   buffer.edit = {
-    changes = edit.changes + 1,
+    changes = changes,
     chars = math.max(edit.chars, size.chars),
     breaks = math.max(edit.breaks, size.breaks),
+    at = timed and clock.now() or nil,
   }
 end
 
@@ -125,8 +131,20 @@ local function track(buf)
   return buffer
 end
 
--- Tells the rules about the edit since the last event. Returns the file's path,
--- or nil if this event does not count: not a file, or a macro is running.
+-- NeoVim can be busy for seconds between an edit and the next event, so the edit's
+-- own time says better if a person was there. It is of no use if there was input
+-- after it, as in a paste in pieces, or if it is too long ago.
+local function time_of(edit, now)
+  local at = edit.at
+  if at and at >= (rules.last_input or at) and at <= now and now - at <= MAX_DELAY then
+    return at
+  end
+  return now
+end
+
+-- Tells the rules about the edit since the last event. Returns the file's path and
+-- the time to judge the event by, or nil if this event does not count: not a file,
+-- or a macro is running.
 function M.report(buf, now)
   local buffer = track(buf)
   if not buffer then
@@ -138,11 +156,13 @@ function M.report(buf, now)
   if M.in_macro() then
     return nil
   end
+  local at = now
   if buffer.edit then
-    rules:change(now, buffer.path, buffer.edit)
+    at = time_of(buffer.edit, now)
+    rules:change(at, buffer.path, buffer.edit)
     buffer.edit = nil
   end
-  return buffer.path
+  return buffer.path, at
 end
 
 -- whether there is an edit that no event has reported yet

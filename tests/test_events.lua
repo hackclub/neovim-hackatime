@@ -192,6 +192,13 @@ case("searching into the quickfix list is not a build", {}, function(c)
   eq({ "a.txt" }, c.brief())
 end)
 
+case("an edit and a build in one command make no extra heartbeat", {}, function(c)
+  c.tick(130)
+  c.keys(":d | doautocmd QuickFixCmdPre make<CR>")
+  eq("a.txt building", c.brief(1)[1])
+  eq(-1, c.beats()[2].human)
+end)
+
 -- a build that does not end the usual way must not count as going on
 local function build_is_over(c)
   local before = #c.beats()
@@ -323,13 +330,20 @@ for name, code in pairs({
   ["a second NeoVim that never stops waiting fails the test"] = "vim.wait(1e8)",
 }) do
   T[name] = function()
-    local c = h.child({ setup = false, limit = 2 })
+    local c = h.child({ setup = false, limit = 5 })
     local ok, err = pcall(c.lua, code)
-    eq({ false, "the second NeoVim did not answer within 2 seconds" }, { ok, err })
+    eq({ false, "the second NeoVim did not answer within 5 seconds" }, { ok, err })
   end
 end
 
 -- quitting
+
+-- an upload that has not ended when NeoVim quits is sent again
+local function first_upload_ends(c)
+  assert(h.wait(20, function()
+    return c.lua("return require('hackatime.sender').last ~= nil")
+  end))
+end
 
 -- the usual wait and the next batch are too far away to help
 local function quits(name, keys, expected)
@@ -337,6 +351,7 @@ local function quits(name, keys, expected)
     local c = h.child()
     c.tick(130)
     eq({ "a.txt" }, c.brief())
+    first_upload_ends(c)
     c.lua("child.events.wait_ms = 60000 require('hackatime.sender').batch_seconds = 60")
     c.quit(keys)
     eq(expected, c.brief(1))
@@ -352,7 +367,7 @@ quits("only quitting sends nothing", ":qa!<CR>", {})
 
 T["a file saved by another plugin while quitting is sent"] = function()
   local c = h.child()
-  c.beats()
+  first_upload_ends(c)
   c.lua([[
     vim.api.nvim_create_autocmd("VimLeavePre", {
       nested = true,

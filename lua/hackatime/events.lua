@@ -49,8 +49,8 @@ local function note(kind)
   end
   local now = clock.now()
   rules:set_debugging(debugging.is_running(), now)
-  local path = edits.report(current, now)
-  return path ~= nil and rules:note(kind, now, path, api.nvim_buf_line_count(current))
+  local path, at = edits.report(current, now)
+  return path ~= nil and rules:note(kind, at, path, api.nvim_buf_line_count(current))
 end
 
 local function wait()
@@ -76,12 +76,16 @@ local function settle()
   end
 end
 
+-- the same, but only the lines count: it asks for no heartbeat
+local function settle_lines()
+  if edits.is_waiting(current) then
+    note("text")
+  end
+end
+
 local function go_to(buf)
   if buf ~= current then
-    if edits.is_waiting(current) then
-      -- only the lines count: the file is left, so it gets no heartbeat
-      note("text")
-    end
+    settle_lines()
     current = buf
   end
 end
@@ -130,6 +134,7 @@ local function pasted(phase)
     return
   end
   if not pasting then
+    go_to(api.nvim_get_current_buf())
     settle()
   end
   rules:input(clock.now())
@@ -182,7 +187,7 @@ end
 
 local function build_started()
   if allowed() and not edits.in_macro() then
-    settle()
+    settle_lines()
     decide_waiting()
     rules:set_building(true, clock.now())
     -- another plugin can stop the build here, and then no end is reported

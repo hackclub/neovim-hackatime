@@ -250,11 +250,55 @@ end)
 
 T["a person's edit and :wq in one command counts"] = function()
   local c = h.child()
-  c.beats()
+  -- an upload that has not ended when NeoVim quits is sent again
+  assert(h.wait(20, function()
+    return c.lua("return require('hackatime.sender').last ~= nil")
+  end))
   c.quit(":d | wq<CR>")
   eq({ "a.txt save" }, c.brief(1))
   eq(-1, c.last().human)
 end
+
+-- NeoVim being busy between an edit and the next event
+
+case("lines typed ahead of a slow NeoVim count", {}, function(c)
+  c.lua("vim.api.nvim_buf_attach(0, false, { on_lines = function() child.tick(3) end })")
+  c.keys("oone<CR>two<CR>three<Esc>:w<CR>")
+  eq({ "a.txt save" }, c.brief(1))
+  eq({ 13, 3 }, { c.last().lines, c.last().human })
+end)
+
+case("an edit counts when something slow runs before the save", {}, function(c)
+  c.lua([[vim.api.nvim_create_autocmd("BufWritePre", { callback = function() child.tick(3) end })]])
+  c.keys(":d | w<CR>")
+  eq({ 9, -1 }, { c.last().lines, c.last().human })
+end)
+
+case("lines added by something slow before the save are not counted", {}, function(c)
+  c.lua([[
+    vim.api.nvim_create_autocmd("BufWritePre", { callback = function()
+      child.tick(3)
+      vim.api.nvim_buf_set_lines(0, 0, 0, false, { "one", "two" })
+    end })
+  ]])
+  c.keys("oone<Esc>:w<CR>")
+  eq({ 13, 1 }, { c.last().lines, c.last().human })
+end)
+
+case("an edit minutes before the next event makes nothing", {}, function(c)
+  c.keys(":d | lua child.tick(300)<CR>")
+  eq({}, c.brief(1))
+  saved(c, "a.txt", 9, nil)
+end)
+
+case("lines a script adds soon after a command was begun are not counted", {}, function(c)
+  c.input(":")
+  c.tick(1)
+  c.lua(add20)
+  c.tick(30)
+  c.keys("w<CR>")
+  eq({ 30, nil }, { c.last().lines, c.last().human })
+end)
 
 -- where the person is
 
@@ -272,6 +316,14 @@ case("typing counts after another plugin opened a file elsewhere", { files = { "
   c.settle()
   c.keys("jdd")
   saved(c, "a.txt", 8, -1)
+end)
+
+case("a paste counts after another plugin opened a file elsewhere", { files = { "a.txt", "b.txt" } }, function(c)
+  c.tick(5)
+  c.lua(visit_b)
+  c.settle()
+  c.paste("one\ntwo\n")
+  saved(c, "a.txt", 12, 2)
 end)
 
 case("an edit in the file another plugin opened elsewhere is nobody's", { files = { "a.txt", "b.txt" } }, function(c)
@@ -388,6 +440,14 @@ case("a paste in pieces counts each line once", {}, function(c)
   c.paste(h.numbered(6), 2)
   c.paste(h.numbered(7), 3)
   saved(c, "a.txt", 28, 18)
+end)
+
+case("a paste whose empty last piece comes late counts", {}, function(c)
+  c.tick(5)
+  c.paste(h.numbered(5), 1)
+  c.tick(3)
+  c.paste("", 3)
+  saved(c, "a.txt", 15, 5)
 end)
 
 case("a long paste in pieces is one paste", {}, function(c)
