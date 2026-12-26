@@ -35,10 +35,21 @@ function M.short(path)
   return vim.fn.fnamemodify(path, ":~")
 end
 
+-- whether a program that NeoVim runs inside of has set this variable
+local function inside(name)
+  local value = vim.g[name]
+  return value ~= nil and value ~= false and value ~= 0
+end
+
 -- why nothing is recorded, and whether the old plugin is the cause
 function M.reason()
   if M.settings().disabled then
     return "disabled = true is set in " .. M.short(config.file()), false
+  end
+  if inside("vscode") then
+    return "this is VS Code, use its Hackatime extension", false
+  elseif inside("started_by_firenvim") then
+    return "this is a text box in a browser", false
   end
   if vim.g.loaded_wakatime ~= nil or package.loaded.wakatime ~= nil then
     return "vim-wakatime is also installed", true
