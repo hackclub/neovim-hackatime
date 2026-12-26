@@ -212,6 +212,11 @@ function M.child(opts)
   for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
     M.write(c.dir .. "/" .. name, M.numbered(10))
   end
+  local settings = uv.os_getenv("WAKATIME_HOME") .. "/.wakatime.cfg"
+  if not uv.fs_stat(settings) then
+    -- without a key the plugin shows a message
+    M.write(settings, "[settings]\napi_key = test\n")
+  end
   M.write(dir .. "/boot.lua", boot:format(vim.inspect(tests), vim.inspect(opts.options or {}), start)
     .. (opts.setup == false and "" or "local ok, err = pcall(child.setup)\nchild.failed = not ok and err or nil\n"))
 
