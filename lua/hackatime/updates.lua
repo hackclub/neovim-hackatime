@@ -33,6 +33,11 @@ function M.available()
   end
 end
 
+local function is_locked(plugin)
+  local is_local = plugin._ and plugin._.is_local
+  return plugin.pin or plugin.commit or plugin.tag or plugin.version or plugin.dev or is_local
+end
+
 local function in_lazy()
   local lazy = package.loaded["lazy.core.config"]
   local root = uv.fs_realpath(M.root)
@@ -45,7 +50,7 @@ end
 
 function M.how()
   local plugin = in_lazy()
-  if plugin and not (plugin.pin or plugin.commit or plugin.tag or plugin.dev) then
+  if plugin and not is_locked(plugin) then
     return ("Run :Lazy update %s, then restart NeoVim."):format(plugin.name)
   end
   local name = vim.pack and M.root:match("/site/pack/core/opt/([^/]+)$")

@@ -218,6 +218,12 @@ T["names the command for lazy.nvim"] = function()
       eq("See " .. s.updates.page, s.updates.how())
       mine[key] = nil
     end
+    mine.version = "1.0.0"
+    eq("See " .. s.updates.page, s.updates.how())
+    mine.version, mine._ = nil, { is_local = true }
+    eq("See " .. s.updates.page, s.updates.how())
+    mine._ = {}
+    eq("Run :Lazy update my-hackatime, then restart NeoVim.", s.updates.how())
   end)
   with_lazy({ other = other }, function()
     eq("See " .. s.updates.page, s.updates.how())
