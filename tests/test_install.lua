@@ -1180,6 +1180,20 @@ T["ignores a Windows login in the proxy setting"] = function()
   assert(not vim.inspect(ran):find("s3cret", 1, true), "the login was used")
 end
 
+T["does not download again and again when nothing can be remembered"] = function()
+  local s = setup()
+  s.release:put("one")
+  vim.fn.mkdir(s.memory, "p")
+  local zip_name = s.name .. ".zip"
+  local ok, _, ran = ensure(s)
+  eq({ true, 1 }, { ok, fetched(ran, zip_name) })
+  eq("one", read(s.target))
+  s.later(24 * 60 * 60)
+  ok, _, ran = ensure(s)
+  eq({ true, 0 }, { ok, #ran })
+  vim.fn.delete(s.memory, "d")
+end
+
 local child = [[
 package.path = %q .. "/lua/?.lua;" .. package.path
 local uv = vim.uv

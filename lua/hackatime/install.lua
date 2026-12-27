@@ -300,7 +300,7 @@ local function recall()
 end
 
 local function remember(memory)
-  disk.write(memory_name, memory)
+  return disk.write(memory_name, memory)
 end
 
 local function installed(memory, target)
@@ -483,6 +483,9 @@ local function check(callback)
     early, problem = too_early(memory, target)
     if early then
       return problem
+    end
+    if uv.fs_stat(target) and not remember(memory) then
+      return
     end
     if clean_up(home, target) then
       memory = {}
