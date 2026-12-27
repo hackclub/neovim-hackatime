@@ -79,6 +79,9 @@ require("hackatime.clock").now = function()
   return now
 end
 require("hackatime.cli").override = { vim.v.progpath, "-l", tests .. "/fake_cli.lua" }
+local updates = require("hackatime.updates")
+child.start_updates = updates.start
+function updates.start() end
 sender.batch_seconds = 0.05
 local push, flush_on_exit, new = sender.push, sender.flush_on_exit, rules.new
 function sender.push(heartbeat)

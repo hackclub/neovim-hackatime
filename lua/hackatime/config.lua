@@ -1,9 +1,9 @@
 local uv = vim.uv
 local M = {}
 
-M.options = { cli = "hackatime", cli_path = nil, ai_transcripts = true }
+M.options = { cli = "hackatime", cli_path = nil, ai_transcripts = true, check_updates = true }
 
-local types = { cli = "string", cli_path = "string", ai_transcripts = "boolean" }
+local types = { cli = "string", cli_path = "string", ai_transcripts = "boolean", check_updates = "boolean" }
 
 local clis = { hackatime = true, wakatime = true }
 

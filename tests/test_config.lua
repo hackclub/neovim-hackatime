@@ -353,7 +353,7 @@ c = after
   end,
 
   ["options start with the defaults"] = function()
-    eq({ cli = "hackatime", ai_transcripts = true }, config.options)
+    eq({ cli = "hackatime", ai_transcripts = true, check_updates = true }, config.options)
     eq(nil, config.options.cli_path)
   end,
 
@@ -362,13 +362,13 @@ c = after
       config.apply()
       config.apply({ cli_path = "/bin/x" })
       config.apply({ ai_transcripts = false })
-      eq({ cli = "hackatime", cli_path = "/bin/x", ai_transcripts = false }, config.options)
+      eq({ cli = "hackatime", cli_path = "/bin/x", ai_transcripts = false, check_updates = true }, config.options)
     end)
   end,
 
   ["apply rejects unknown names and wrong types"] = function()
     with_options(function()
-      for name, value in pairs({ clii = "x", cli = 1, cli_path = false, ai_transcripts = "no" }) do
+      for name, value in pairs({ clii = "x", cli = 1, cli_path = false, ai_transcripts = "no", check_updates = "no" }) do
         local ok, err = pcall(config.apply, { [name] = value })
         eq(false, ok)
         assert(err:find(name, 1, true), err)
@@ -391,7 +391,7 @@ c = after
         eq(false, ok)
         assert(err:find("'cli'", 1, true), err)
       end
-      eq({ cli = "hackatime", ai_transcripts = false }, config.options)
+      eq({ cli = "hackatime", ai_transcripts = false, check_updates = true }, config.options)
     end)
   end,
 

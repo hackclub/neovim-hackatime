@@ -6,6 +6,7 @@ local install = require("hackatime.install")
 local messages = require("hackatime.messages")
 local sender = require("hackatime.sender")
 local today = require("hackatime.today")
+local updates = require("hackatime.updates")
 local api, uv = vim.api, vim.uv
 local clean, log, reason, short = messages.clean, messages.log, messages.reason, messages.short
 local when_ready = messages.when_ready
@@ -68,6 +69,7 @@ local function begin()
     tell_key()
   end
   get_uploader()
+  updates.start()
 end
 
 local function quitting()
@@ -75,6 +77,7 @@ local function quitting()
     install_timer:stop()
   end
   install.stop()
+  updates.stop()
 end
 
 local function tell_start_problem()
@@ -143,6 +146,10 @@ function M.info()
   add("Last upload", upload or "nothing yet")
   table.insert(lines, "")
   add("Plugin", cli.version)
+  local newest = updates.available()
+  if newest then
+    add("Update", newest .. " is out. " .. updates.how())
+  end
   add("NeoVim", (tostring(vim.version()):gsub("%+.*", "")))
   local missing = install.downloading and "still being downloaded" or "not found"
   add("Uploader", found and found.flavor .. "-cli" .. (versions[found.cmd[1]] or "") or missing)

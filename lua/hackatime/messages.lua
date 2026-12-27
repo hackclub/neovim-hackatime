@@ -222,9 +222,9 @@ function M.when_ready(fn)
   })
 end
 
-function M.show(text, level, done)
+function M.show(text, level, done, shown)
   local function again()
-    M.show(text, level, done)
+    M.show(text, level, done, shown)
   end
   if vim.v.vim_did_enter == 0 then
     return M.when_ready(again)
@@ -235,6 +235,9 @@ function M.show(text, level, done)
   M.log("message: " .. text)
   pcall(make_room, text)
   pcall(vim.notify, text, level)
+  if shown then
+    shown()
+  end
   if done then
     vim.defer_fn(done, M.message_seconds * 1000)
   end
@@ -246,16 +249,16 @@ local function show_next()
   local message = table.remove(queue, 1)
   showing = message ~= nil
   if message then
-    M.show(message.text, message.level, show_next)
+    M.show(message.text, message.level, show_next, message.shown)
   end
 end
 
-function M.once(id, text, level)
+function M.once(id, text, level, shown)
   if said[id] then
     return
   end
   said[id] = true
-  table.insert(queue, { text = text, level = level or vim.log.levels.WARN })
+  table.insert(queue, { text = text, level = level or vim.log.levels.WARN, shown = shown })
   if not showing then
     showing = true
     M.when_ready(show_next)
