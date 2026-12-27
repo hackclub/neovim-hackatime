@@ -1,6 +1,7 @@
 local cli = require("hackatime.cli")
 local clock = require("hackatime.clock")
 local config = require("hackatime.config")
+local disk = require("hackatime.memory")
 local uv = vim.uv
 
 local M = {
@@ -118,20 +119,41 @@ function M.download_command(program, url, file, seconds, proxy)
   return vim.list_extend(cmd, { "--output", file, url }), opts
 end
 
+local function downloader()
+  return tool(windows and { "curl" } or { "curl", "wget" })
+end
+
+local function proxy_setting()
+  local proxy = config.get("proxy")
+  if proxy and proxy:find("\\", 1, true) and not proxy:find("://", 1, true) then
+    return nil
+  end
+  return proxy
+end
+
+function M.fetch(url, done)
+  local program = downloader()
+  if not program then
+    return nil
+  end
+  local cmd, opts = M.download_command(program, url, "-", 30, proxy_setting())
+  opts.stderr = false
+  local started, process = pcall(vim.system, cmd, opts, vim.schedule_wrap(function(result)
+    done(result.code == 0 and result.signal == 0 and result.stdout or nil)
+  end))
+  return started and process or nil
+end
+
 local function download(name, dir, seconds)
   local base = M.base_url
   if not base:match("^https://") and not base:match("^file://") then
     fail("download", "the address is not https")
   end
-  local program = tool(windows and { "curl" } or { "curl", "wget" })
+  local program = downloader()
   if not program then
     fail("download", windows and "Windows' own curl.exe is missing" or "it needs curl or wget")
   end
-  local proxy = config.get("proxy")
-  if proxy and proxy:find("\\", 1, true) and not proxy:find("://", 1, true) then
-    proxy = nil
-  end
-  local cmd, opts = M.download_command(program, base .. "/" .. name, name, seconds, proxy)
+  local cmd, opts = M.download_command(program, base .. "/" .. name, name, seconds, proxy_setting())
   opts.cwd = dir
   local ok, problem = run(cmd, opts)
   if not ok then
@@ -270,28 +292,15 @@ local function have_folder(path)
   return stat ~= nil and stat.type == "directory"
 end
 
-local function memory_file()
-  return vim.fn.stdpath("state") .. "/hackatime.json"
-end
-
+local memory_name = "hackatime.json"
 local fields = { checksum = "string", size = "number", checked = "number", failed = "number", message = "string" }
 
 local function recall()
-  local ok, saved = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(memory_file()), "\n"))
-  end)
-  local memory = {}
-  for name, kind in pairs(ok and type(saved) == "table" and fields or {}) do
-    memory[name] = type(saved[name]) == kind and saved[name] or nil
-  end
-  return memory
+  return disk.read(memory_name, fields)
 end
 
 local function remember(memory)
-  pcall(function()
-    have_folder(vim.fn.stdpath("state"))
-    vim.fn.writefile({ vim.json.encode(memory) }, memory_file())
-  end)
+  disk.write(memory_name, memory)
 end
 
 local function installed(memory, target)
