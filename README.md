@@ -60,6 +60,28 @@ Keep working on a file for a few minutes, then run these in NeoVim:
 
 The uploader sends your time at most every 2 minutes, and only while you're active. In between, it keeps new time on your computer, even when `:HackatimeInfo` shows that the last upload went well. What is left when you stop goes out the next time you use NeoVim.
 
+## Updating
+
+When a new version is out, the plugin shows a short message with the command to run. You see it once per version, and `:HackatimeInfo` keeps showing it until you update.
+
+With lazy.nvim:
+
+```vim
+:Lazy update neovim-hackatime
+```
+
+With `vim.pack`, run this, then type `:w` to confirm:
+
+```vim
+:lua vim.pack.update({ "neovim-hackatime" })
+```
+
+Then restart NeoVim. If you locked the plugin to one version in your plugin list, change that first.
+
+To find out about new versions, the plugin reads its newest version number from GitHub about once a day. It sends nothing about you or your code. Set `check_updates = false` in [Settings](#settings) to turn this off.
+
+Version 1.0.0 can't show the message yet, so update that one yourself.
+
 ## Settings
 
 You only need `setup` if you want to change something. These are the defaults:
@@ -69,6 +91,7 @@ require("hackatime").setup({
   cli = "hackatime",
   cli_path = nil,
   ai_transcripts = true,
+  check_updates = true,
 })
 ```
 
@@ -77,6 +100,7 @@ require("hackatime").setup({
 | `cli` | Which uploader to look for first. Set it to `"wakatime"` to use a `wakatime-cli` you installed yourself. The plugin doesn't download that one. |
 | `cli_path` | The full path to an uploader, if you want to pick the exact file. On Windows it has to end in `.exe`. The plugin doesn't download or update anything when this is set. |
 | `ai_transcripts` | Whether the uploader may read AI chat logs. See [AI chat logs](#ai-chat-logs). |
+| `check_updates` | Whether to look for new versions of the plugin and tell you about them. See [Updating](#updating). |
 
 With lazy.nvim, put your settings in `opts` and leave out the `setup` call:
 
