@@ -9,8 +9,8 @@ local uv = vim.uv
 local source = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 
 local M = {
-  url = "https://raw.githubusercontent.com/wally-hc/neovim-hackatime/main/lua/hackatime/cli.lua",
-  page = "https://github.com/wally-hc/neovim-hackatime#updating",
+  url = "https://raw.githubusercontent.com/hackclub/neovim-hackatime/main/lua/hackatime/cli.lua",
+  page = "https://github.com/hackclub/neovim-hackatime#updating",
   root = vim.fs.normalize(source, { expand_env = false }):gsub("/lua/hackatime/[^/]+$", ""),
 }
 

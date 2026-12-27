@@ -284,7 +284,7 @@ T["shows the message and the status line in a real NeoVim"] = function()
     return c.lua("return #shown > 0")
   end), "no message")
   local version = require("hackatime.cli").version
-  eq(("Hackatime 99.0.0 is out, you have %s. See %s"):format(version, "https://github.com/wally-hc/neovim-hackatime#updating"),
+  eq(("Hackatime 99.0.0 is out, you have %s. See %s"):format(version, "https://github.com/hackclub/neovim-hackatime#updating"),
     c.lua("return shown[1]"))
   local info = table.concat(c.lua([[return require("hackatime.ui").info()]]), "\n")
   assert(info:find("Update:        99.0.0 is out. See https://", 1, true), info)

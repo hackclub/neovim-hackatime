@@ -27,15 +27,15 @@ Both ways below need `git` on your computer.
 With [lazy.nvim](https://github.com/folke/lazy.nvim), add this to your plugin list:
 
 ```lua
-{ "wally-hc/neovim-hackatime", lazy = false }
+{ "hackclub/neovim-hackatime", lazy = false }
 ```
 
-If each of your plugins has its own file, the line is `return { "wally-hc/neovim-hackatime", lazy = false }`.
+If each of your plugins has its own file, the line is `return { "hackclub/neovim-hackatime", lazy = false }`.
 
 With `vim.pack`, the plugin manager built into NeoVim 0.12 and newer, add this to your `init.lua`:
 
 ```lua
-vim.pack.add({ "https://github.com/wally-hc/neovim-hackatime" })
+vim.pack.add({ "https://github.com/hackclub/neovim-hackatime" })
 ```
 
 Then restart NeoVim. The first time, `vim.pack` asks whether to install the plugin. Say yes.
@@ -108,7 +108,7 @@ With lazy.nvim, put your settings in `opts` and leave out the `setup` call:
 
 ```lua
 {
-  "wally-hc/neovim-hackatime",
+  "hackclub/neovim-hackatime",
   lazy = false,
   main = "hackatime",
   opts = { ai_transcripts = false },
@@ -213,7 +213,7 @@ Start with `:HackatimeInfo`. It covers most problems.
 - The uploader could not be installed: check your internet connection and the tools listed under [The uploader](#the-uploader). The plugin tries again about every 10 minutes while NeoVim is open.
 - The uploader is there but can't be started or run: something on your computer may be blocking it, such as antivirus or a rule set by your school. If you have a copy of `hackatime-cli` in a folder where programs may run, set `cli_path` to it, as shown in [Settings](#settings).
 
-Still stuck? [Open an issue](https://github.com/wally-hc/neovim-hackatime/issues) and paste what `:HackatimeInfo` says. It can include folder paths, so take your name out of them if you'd rather not share it.
+Still stuck? [Open an issue](https://github.com/hackclub/neovim-hackatime/issues) and paste what `:HackatimeInfo` says. It can include folder paths, so take your name out of them if you'd rather not share it.
 
 ## License
 
