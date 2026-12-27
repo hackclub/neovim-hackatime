@@ -266,7 +266,7 @@ T["shows the message and the status line in a real NeoVim"] = function()
   c.lua([[
     shown = {}
     vim.notify = function(text)
-      shown[#shown + 1] = text
+      shown[#shown + 1] = (text:gsub("\n", " "))
     end
     require("hackatime.messages").message_seconds = 0.01
     local updates = require("hackatime.updates")

@@ -21,7 +21,7 @@ local function open(opts)
   c.lua([[
     shown = {}
     vim.notify = function(text)
-      shown[#shown + 1] = text
+      shown[#shown + 1] = (text:gsub("\n", " "))
     end
     local messages = require("hackatime.messages")
     messages.message_seconds, messages.reread_seconds = 0.01, 0
@@ -343,6 +343,30 @@ local function with_room()
     return c.lua("return vim.o.cmdheight")
   end
   return c
+end
+
+T["pop-ups get short lines, a title and enough time"] = function()
+  local c = with_room()
+  c.lua([[
+    vim.o.columns = 80
+    require("hackatime.messages").message_seconds = 8
+    vim.notify = setmetatable({}, { __call = function(_, text, level, options)
+      shown[#shown + 1] = { text, level, options }
+    end })
+    require("hackatime.messages").show(...)
+  ]], no_key)
+  eq({ {
+    "Hackatime: API key missing or wrong.\nSee\nhttps://hackatime.hackclub.com/setup",
+    vim.NIL,
+    { title = "Hackatime", timeout = 8000 },
+  } }, c.lua([[return vim.tbl_map(function(one) return { one[1], one[2] or vim.NIL, one[3] } end, shown)]]))
+end
+
+T["the message line gets the text in one piece"] = function()
+  local c = with_room()
+  c.say()
+  eq({ old_plugin }, c.shown())
+  eq(2, c.height())
 end
 
 T["tabs opened while a message has room get the old height back"] = function()
@@ -887,7 +911,7 @@ local function autostart(before)
   local c = helpers.child({ setup = false })
   c.lua([[
     shown = {}
-    vim.notify = function(text) shown[#shown + 1] = text end
+    vim.notify = function(text) shown[#shown + 1] = (text:gsub("\n", " ")) end
     package.loaded["hackatime"] = nil
   ]])
   c.lua(before or "")
@@ -978,7 +1002,7 @@ T["loads during startup without starting before the first screen"] = function()
   helpers.write(init, ([[
     vim.opt.runtimepath:prepend(%q)
     require("hackatime.cli").override = { "no-such-program" }
-    vim.notify = function(text) table.insert(messages, text) end
+    vim.notify = function(text) table.insert(messages, (text:gsub("\n", " "))) end
     messages, runs = {}, 0
     require("hackatime.messages").when_ready(function() runs = runs + 1 end)
     vim.api.nvim_create_autocmd("VimEnter", { callback = function()

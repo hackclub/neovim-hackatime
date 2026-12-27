@@ -177,11 +177,29 @@ local function watch_tabs()
   })
 end
 
-local function make_room(text)
-  local source = debug.getinfo(vim.notify, "S").source
-  if source ~= "?" and not source:find("^@?vim/") then
-    return
+local function has_popups()
+  if type(vim.notify) ~= "function" then
+    return true
   end
+  local source = debug.getinfo(vim.notify, "S").source
+  return source ~= "?" and not source:find("^@?vim/")
+end
+
+local function fold(text)
+  local width = math.max(38, math.floor(vim.o.columns * 0.4) - 2)
+  local lines = { "" }
+  for word in text:gmatch("%S+") do
+    local longer = lines[#lines] == "" and word or lines[#lines] .. " " .. word
+    if lines[#lines] == "" or vim.fn.strdisplaywidth(longer) <= width then
+      lines[#lines] = longer
+    else
+      table.insert(lines, word)
+    end
+  end
+  return table.concat(lines, "\n")
+end
+
+local function make_room(text)
   local tab, now = api.nvim_get_current_tabpage(), vim.o.cmdheight
   local mine = taller[tab]
   if mine and mine.height ~= now then
@@ -233,8 +251,12 @@ function M.show(text, level, done, shown)
   end
   text = M.clean(text)
   M.log("message: " .. text)
-  pcall(make_room, text)
-  pcall(vim.notify, text, level)
+  local popups = has_popups()
+  if not popups then
+    pcall(make_room, text)
+  end
+  local options = { title = "Hackatime", timeout = M.message_seconds * 1000 }
+  pcall(vim.notify, popups and fold(text) or text, level, options)
   if shown then
     shown()
   end

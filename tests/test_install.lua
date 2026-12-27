@@ -1276,7 +1276,7 @@ local function session(s, before)
     assert(require("hackatime.config").get("api_url") == "http://127.0.0.1:9", "not a safe address")
     assert(not require("hackatime.cli").find(), "there is an uploader already")
     shown = {}
-    vim.notify = function(text) shown[#shown + 1] = text end
+    vim.notify = function(text) shown[#shown + 1] = (text:gsub("\n", " ")) end
     require("hackatime.messages").message_seconds = 0.01
     passed = 0
     require("hackatime.clock").now = function() return vim.uv.gettimeofday() + passed end
