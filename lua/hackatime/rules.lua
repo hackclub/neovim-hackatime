@@ -1,3 +1,4 @@
+local line_counts = require("hackatime.lines")
 local M = {}
 
 local HEARTBEAT_GAP = 120
@@ -62,7 +63,7 @@ end
 function R:file_record(name)
   local file = self.files[name]
   if not file then
-    file = { human = 0, ai = 0, touched = false }
+    file = { human = 0, ai = 0, touched = false, edited = line_counts.new() }
     self.files[name] = file
   end
   return file
@@ -106,9 +107,14 @@ local function lines_added(file, now, lines)
   return added
 end
 
+function R:edited(file, row, old, new)
+  self:file_record(file).edited:replace(row, old, new)
+end
+
 function R:rebase(file, lines, now)
   local seen = self:file_record(file)
   seen.lines, seen.looked = lines, now
+  seen.edited:forget()
 end
 
 function R:note(kind, now, file, lines)
@@ -116,7 +122,12 @@ function R:note(kind, now, file, lines)
   local present = since(self.last_input, now) <= (PRESENT_BY_KIND[kind] or PRESENT)
   local seen = self:file_record(file)
   local added = lines_added(seen, now, lines)
-  self:rebase(file, lines, now)
+  seen.lines, seen.looked = lines, now
+  if self.ai or present then
+    seen.edited:keep()
+  else
+    seen.edited:drop()
+  end
   if self.ai then
     seen.ai = seen.ai + added
   elseif present then
@@ -188,6 +199,7 @@ function R:heartbeat(now, snap, is_save)
   local file = self:file_record(snap.entity)
   beat.human_line_changes = file.touched and file.human or 0
   beat.ai_line_changes = file.ai
+  beat.line_additions, beat.line_deletions = file.edited:take()
   file.human, file.ai, file.touched = 0, 0, false
   return beat
 end

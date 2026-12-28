@@ -39,7 +39,28 @@ local function measure(buf, row, col, rows, cols, bytes)
   return size
 end
 
-local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
+local function ends_at(buf, row, col)
+  local ok, length = pcall(function()
+    return api.nvim_buf_get_offset(buf, row + 1) - api.nvim_buf_get_offset(buf, row) - 1
+  end)
+  return ok and length == col
+end
+
+local function whole_lines(buf, row, col, old_rows, old_cols, old_bytes, rows, cols, bytes)
+  if old_rows == 0 and rows == 0 then
+    return row, 1, 1
+  elseif col == 0 and old_cols == 0 and cols == 0 then
+    return row, old_rows, rows
+  end
+  local only_added = old_bytes == 0 and ends_at(buf, row + rows, cols)
+  local only_deleted = bytes == 0 and old_bytes == old_rows + old_cols
+  if (only_added or only_deleted) and ends_at(buf, row, col) then
+    return row + 1, old_rows, rows
+  end
+  return row, old_rows + 1, rows + 1
+end
+
+local function on_bytes(_, buf, _, row, col, _, old_rows, old_cols, old_bytes, rows, cols, bytes)
   local buffer = buffers[buf]
   if not buffer then
     return
@@ -49,8 +70,13 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
     return
   end
   local edit = buffer.edit or { changes = 0, chars = 0, breaks = 0 }
+  local function count_lines()
+    if buffer.path then
+      rules:edited(buffer.path, whole_lines(buf, row, col, old_rows, old_cols, old_bytes, rows, cols, bytes))
+    end
+  end
   if edit.changes >= MAX_CHANGES then
-    return
+    return count_lines()
   end
   if M.in_macro() then
     buffer.stale = true
@@ -59,6 +85,7 @@ local function on_bytes(_, buf, _, row, col, _, _, _, _, rows, cols, bytes)
   if not allowed() then
     return
   end
+  count_lines()
   local size = measure(buf, row, col, rows, cols, bytes)
   local changes = edit.changes + 1
   local timed = changes < MAX_CHANGES and api.nvim_get_mode().mode ~= "c"

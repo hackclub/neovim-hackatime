@@ -85,6 +85,16 @@ T["sends the first heartbeat at once and closes stdin"] = function()
   eq("", run.stdin)
 end
 
+T["lines added and deleted go to every uploader that has the flags"] = function()
+  for help, expected in pairs({ ["--line-additions x --line-deletions x"] = "3 2", ["--entity x"] = "" }) do
+    local sender, _, log = fresh()
+    uv.os_setenv("FAKE_CLI_HELP", help)
+    sender.push(heartbeat("/a", { line_additions = 3, line_deletions = 2 }))
+    local args = table.concat(wait_runs(log, 1)[1].args, " ")
+    eq(expected, vim.trim((args:match("%-%-line%-additions (%d+)") or "") .. " " .. (args:match("%-%-line%-deletions (%d+)") or "")))
+  end
+end
+
 T["keeps names with accents, spaces and emoji"] = function()
   local sender, _, log = fresh()
   local names = {

@@ -102,6 +102,40 @@ T["leaves out what is empty, zero or false"] = function()
   }, args)
 end
 
+local function helped(cli, help)
+  local dir = helpers.tmpdir()
+  uv.os_setenv("FAKE_CLI_HELP", help)
+  uv.os_setenv("FAKE_CLI_LOG", dir .. "/log")
+  local found = { cmd = { vim.v.progpath, "-l", fake }, flavor = "hackatime", managed = false }
+  local done = false
+  cli.check(found, function()
+    done = true
+  end)
+  assert(vim.wait(20000, function()
+    return done
+  end, 5))
+  return found
+end
+
+T["sends lines added and deleted only to an uploader that has the flags"] = function()
+  local cli = fresh()
+  local beat = heartbeat({ line_additions = 3, line_deletions = 0 })
+  local args = cli.args(hackatime, { beat })
+  eq({ nil, nil }, { value(args, "--line-additions"), value(args, "--line-deletions") })
+  args = cli.args(helped(cli, "--line-additions int\n--line-deletions int\n"), { beat })
+  eq({ "3", "0" }, { value(args, "--line-additions"), value(args, "--line-deletions") })
+  cli = fresh()
+  args = cli.args(helped(cli, "--line-additions-other\n--entity\n"), { beat })
+  eq({ nil, nil }, { value(args, "--line-additions"), value(args, "--line-deletions") })
+end
+
+T["lines added and deleted are always in stdin"] = function()
+  local cli = fresh()
+  local _, stdin = cli.args(hackatime, { heartbeat(), heartbeat({ line_additions = 0, line_deletions = 4 }) })
+  local extra = vim.json.decode(stdin)[1]
+  eq({ 0, 4 }, { extra.line_additions, extra.line_deletions })
+end
+
 T["puts the other heartbeats in stdin, each with its own details"] = function()
   local cli = fresh()
   local args, stdin = cli.args(hackatime, {

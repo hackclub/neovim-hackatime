@@ -144,7 +144,7 @@ function() return require("hackatime").status() end
 - the file's full path, its project, git branch and language, and how many folders deep the project is
 - the names of the libraries the file imports
 - the time, your line and cursor position, and how many lines the file has
-- how many lines were added or removed, by you or by AI
+- how many lines were added, removed or changed, by you or by AI
 - whether you saved, and whether you were debugging, building or coding with AI
 - your computer's name, system and time zone, and the versions of NeoVim, the plugin and the uploader
 - your API key, so Hackatime knows the time is yours

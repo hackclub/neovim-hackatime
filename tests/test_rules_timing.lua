@@ -90,6 +90,8 @@ T["a heartbeat carries every field"] = function()
   expected.is_write = false
   expected.human_line_changes = 0
   expected.ai_line_changes = 0
+  expected.line_additions = 0
+  expected.line_deletions = 0
   eq(expected, beat)
 end
 

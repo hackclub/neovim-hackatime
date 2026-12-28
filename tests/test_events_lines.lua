@@ -29,6 +29,77 @@ case("dd then a save counts one line less", {}, function(c)
   saved(c, "a.txt", 9, -1)
 end)
 
+local function counts(name, keys, added, removed)
+  case(name, {}, function(c)
+    c.lua("vim.o.autoindent, vim.o.shiftwidth = true, 2")
+    c.lua("vim.api.nvim_win_set_cursor(0, { 3, 2 })")
+    for _, key in ipairs(type(keys) == "table" and keys or { keys }) do
+      c.keys(key)
+    end
+    c.keys(":silent w<CR>")
+    local beat = c.last()
+    eq({ added, removed }, { beat.added, beat.removed })
+  end)
+end
+
+counts("deleting 2 lines and adding 3", { "2dd", "oone<CR>two<CR>three<Esc>" }, 3, 2)
+counts("moving the cursor adds and deletes nothing", "jjkkll", 0, 0)
+counts("rewriting a line counts once", { "xxx", "Amore<Esc>", "ccnew<Esc>", "rx" }, 1, 1)
+counts("rewriting three lines", { "xx", "jx", "jx", "kx" }, 3, 3)
+counts("opening a line above", "Oabc<Esc>", 1, 0)
+counts("Enter at the end of a line", "Ax<BS><CR>abc<Esc>", 2, 1)
+counts("Enter in the middle of a line", "i<CR><Esc>", 2, 1)
+counts("a new line taken back", "ojunk<Esc>dd", 1, 1)
+counts("lines added and undone", { "yy", "40p", "u" }, 40, 40)
+counts("joining two lines", "J", 1, 2)
+counts("copying lines", { "yy", "3p" }, 3, 0)
+counts("replacing 2 lines with 3 others", { "yy", "P", "3yy", "jj", "Vjp" }, 4, 2)
+counts("a replace command counts each line once", ":%s/[aeiou]/x/g<CR>", 10, 10)
+counts("indenting only counts lines that move", { "2>>", "gg=G" }, 2, 2)
+counts("a paste over 50 lines", { "yy", "300p" }, 300, 0)
+
+case("each heartbeat counts a changed line again", {}, function(c)
+  for _ = 1, 3 do
+    c.tick(130)
+    c.keys("x")
+    c.keys("x")
+  end
+  c.tick(130)
+  c.keys("j")
+  local got = {}
+  for i, beat in ipairs(c.beats()) do
+    got[i] = { beat.added, beat.removed }
+  end
+  eq({ { 0, 0 }, { 1, 1 }, { 1, 1 }, { 1, 1 }, { 1, 1 } }, got)
+end)
+
+case("lines nobody typed are not added or deleted", {}, function(c)
+  c.lua([[vim.fn.setreg("q", "yyp")]])
+  c.keys("5@q")
+  c.tick(30)
+  c.lua("vim.api.nvim_buf_set_lines(0, 0, 3, false, { 'one' })")
+  c.settle()
+  h.write(c.dir .. "/a.txt", h.numbered(35))
+  c.lua("vim.cmd('silent edit!')")
+  c.settle()
+  c.keys("dd")
+  c.keys(":silent w<CR>")
+  eq({ 0, 1 }, { c.last().added, c.last().removed })
+end)
+
+case("replacing in a large file counts every line", { limit = 120 }, function(c)
+  c.tick(10)
+  c.lua([[
+    local lines = {}
+    for i = 1, 100000 do lines[i] = i % 2 == 0 and "line" or "other" end
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+    child.settle()
+  ]])
+  c.keys(":silent %s/line/changed/<CR>")
+  c.keys(":silent w<CR>")
+  eq({ 50000, 50000 }, { c.last().added, c.last().removed })
+end)
+
 case("lines from a macro are not counted", {}, function(c)
   c.lua([[vim.fn.setreg("q", "ohi\27")]])
   c.keys("5@q")

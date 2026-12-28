@@ -105,9 +105,18 @@ local function identity(found)
   return table.concat(found.cmd, "\0") .. (stat and ("\0%d\0%d"):format(stat.mtime.sec, stat.size) or "")
 end
 
+local function lists(help, flag)
+  return (help .. " "):find(vim.pesc(flag) .. "[^%w-]") ~= nil
+end
+
 function M.supports(found, flag)
   local help = answers[identity(found)]
-  return help == nil or (help .. " "):find(vim.pesc(flag) .. "[^%w-]") ~= nil
+  return help == nil or lists(help, flag)
+end
+
+function M.surely_supports(found, flag)
+  local help = answers[identity(found)]
+  return help ~= nil and lists(help, flag)
 end
 
 function M.run(found, args, seconds, done)
@@ -208,6 +217,8 @@ local function extra(heartbeat)
     category = heartbeat.category,
     human_line_changes = count(heartbeat.human_line_changes),
     ai_line_changes = count(heartbeat.ai_line_changes),
+    line_additions = heartbeat.line_additions,
+    line_deletions = heartbeat.line_deletions,
     is_write = heartbeat.is_write == true,
     is_unsaved_entity = heartbeat.is_unsaved == true,
   }
@@ -231,6 +242,10 @@ function M.args(found, heartbeats)
   add("--category", first.category)
   add("--human-line-changes", count(first.human_line_changes))
   add("--ai-line-changes", count(first.ai_line_changes))
+  if M.surely_supports(found, "--line-additions") then
+    add("--line-additions", first.line_additions)
+    add("--line-deletions", first.line_deletions)
+  end
   if first.is_write then
     table.insert(args, "--write")
   end

@@ -835,7 +835,12 @@ end
 T["a second :HackatimeToday waits for the same answer"] = function()
   local c = open({ before = [[
     runs = 0
-    require("hackatime.cli").run = function(_, _, _, done)
+    local cli = require("hackatime.cli")
+    local run = cli.run
+    cli.run = function(found, args, seconds, done)
+      if args[1] == "--help" then
+        return run(found, args, seconds, done)
+      end
       runs, answer = runs + 1, done
       return true
     end

@@ -57,6 +57,74 @@ T["typed lines are sent once"] = function()
   eq({ 0, 0 }, sent(r, 222, "a.lua"))
 end
 
+local function counted(r, t, file, is_save)
+  local beat = assert(decide(r, t, file, is_save))
+  return { beat.line_additions, beat.line_deletions }
+end
+
+T["lines added and deleted are sent once"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  r:edited("a.lua", 4, 2, 0)
+  typed(r, 101, "a.lua", 8, DELETED)
+  r:edited("a.lua", 4, 0, 3)
+  typed(r, 102, "a.lua", 11)
+  eq({ 3, 2 }, counted(r, 102, "a.lua"))
+  eq({ 0, 0 }, counted(r, 223, "a.lua"))
+end
+
+T["a large paste is counted in full"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  r:input(101)
+  r:edited("a.lua", 4, 0, 300)
+  r:change(101, "a.lua", LARGE)
+  r:note("text", 101, "a.lua", 310)
+  eq({ 300, 0 }, counted(r, 101, "a.lua"))
+end
+
+T["lines changed while nobody is there are not counted"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  r:edited("a.lua", 4, 1, 3)
+  r:note("text", 101, "a.lua", 12)
+  r:edited("a.lua", 4, 1, 1)
+  typed(r, 102, "a.lua", 12)
+  eq({ 1, 1 }, counted(r, 102, "a.lua"))
+end
+
+T["lines from AI are counted"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  turn_ai_on(r, 101)
+  r:edited("a.lua", 4, 0, 6)
+  r:note("text", 101, "a.lua", 16)
+  eq({ 6, 0 }, counted(r, 101, "a.lua"))
+end
+
+T["lines of each file are counted apart"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  r:edited("a.lua", 4, 0, 2)
+  typed(r, 101, "a.lua", 12)
+  opened(r, 102, "b.lua", 10)
+  r:edited("b.lua", 4, 1, 0)
+  typed(r, 103, "b.lua", 9, DELETED)
+  eq({ 0, 1 }, counted(r, 103, "b.lua"))
+  eq({ 2, 0 }, counted(r, 104, "a.lua"))
+end
+
+T["a file read again forgets lines nobody claimed"] = function()
+  local r = new()
+  opened(r, 100, "a.lua", 10)
+  r:edited("a.lua", 4, 0, 2)
+  typed(r, 101, "a.lua", 12)
+  r:edited("a.lua", 0, 12, 30)
+  r:rebase("a.lua", 30, 101)
+  typed(r, 102, "a.lua", 30)
+  eq({ 2, 0 }, counted(r, 102, "a.lua"))
+end
+
 T["lines add up between heartbeats"] = function()
   local r = new()
   opened(r, 100, "a.lua", 10)

@@ -195,7 +195,8 @@ function M.flush()
     send(found)
   end
   ai_logs.prepare(found, function()
-    if is_quitting() or ai_logs.ready() then
+    local counted = queue[1] and queue[1].line_additions
+    if is_quitting() or (ai_logs.ready() and not counted) then
       finish()
     else
       cli.check(found, finish)

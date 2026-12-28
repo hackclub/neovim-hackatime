@@ -124,6 +124,8 @@ local fields = {
   ["--category"] = "category",
   ["--human-line-changes"] = "human",
   ["--ai-line-changes"] = "ai",
+  ["--line-additions"] = "added",
+  ["--line-deletions"] = "removed",
 }
 
 local function from_args(args)
@@ -152,6 +154,8 @@ local function from_extra(extra)
     category = extra.category,
     human = extra.human_line_changes,
     ai = extra.ai_line_changes,
+    added = extra.line_additions,
+    removed = extra.line_deletions,
     is_write = extra.is_write or nil,
     is_unsaved = extra.is_unsaved_entity or nil,
   }
@@ -212,7 +216,7 @@ function M.child(opts)
   local job = vim.fn.jobstart(vim.list_extend(cmd, opts.files or { "a.txt" }), {
     rpc = true,
     cwd = c.dir,
-    env = { FAKE_CLI_LOG = c.log },
+    env = { FAKE_CLI_LOG = c.log, FAKE_CLI_HELP = "--line-additions --line-deletions\n" },
   })
   assert(job > 0, "the second NeoVim did not start")
   children[job] = vim.fn.jobpid(job)
