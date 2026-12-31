@@ -74,7 +74,7 @@ T["puts one heartbeat in the flags"] = function()
   eq({
     "--entity", "/tmp/a.lua",
     "--time", "1766750000.500",
-    "--plugin", ("neovim/%d.%d.%d neovim-hackatime/1.1.3"):format(v.major, v.minor, v.patch),
+    "--plugin", ("neovim/%d.%d.%d neovim-hackatime/1.1.4"):format(v.major, v.minor, v.patch),
     "--lineno", "3",
     "--cursorpos", "7",
     "--lines-in-file", "40",
