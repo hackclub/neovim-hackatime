@@ -246,6 +246,16 @@ T["names the command for vim.pack"] = function()
   eq("See " .. s.updates.page, other)
 end
 
+T["sends people back to the setup that installed it"] = function()
+  local s = setup()
+  local site = vim.fn.stdpath("data") .. "/site"
+  vim.fn.mkdir(site .. "/lua/hackatime", "p")
+  s.updates.root = vim.fs.normalize(site)
+  eq("Go through https://hackatime.hackclub.com/setup again, then restart NeoVim.", s.updates.how())
+  s.updates.root = s.updates.root .. "/lua"
+  eq("See " .. s.updates.page, s.updates.how())
+end
+
 T["really downloads"] = function()
   setup()
   package.loaded["hackatime.install"] = nil

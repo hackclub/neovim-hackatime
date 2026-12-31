@@ -11,6 +11,7 @@ local source = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 local M = {
   url = "https://raw.githubusercontent.com/hackclub/neovim-hackatime/main/lua/hackatime/cli.lua",
   page = "https://github.com/hackclub/neovim-hackatime#updating",
+  setup = "https://hackatime.hackclub.com/setup",
   root = vim.fs.normalize(source, { expand_env = false }):gsub("/lua/hackatime/[^/]+$", ""),
 }
 
@@ -56,6 +57,10 @@ function M.how()
   local name = vim.pack and M.root:match("/site/pack/core/opt/([^/]+)$")
   if name and not plugin then
     return ('Run :lua vim.pack.update({ "%s" }), confirm with :w, then restart NeoVim.'):format(name)
+  end
+  local site = uv.fs_realpath(vim.fn.stdpath("data") .. "/site")
+  if site and site == uv.fs_realpath(M.root) then
+    return "Go through " .. M.setup .. " again, then restart NeoVim."
   end
   return "See " .. M.page
 end

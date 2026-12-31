@@ -78,6 +78,8 @@ With `vim.pack`, run this, then type `:w` to confirm:
 
 With another plugin manager, use its own update command. For vim-plug that is `:PlugUpdate neovim-hackatime`.
 
+If the Hackatime setup installed the plugin for you, go through https://hackatime.hackclub.com/setup again. It replaces your `.wakatime.cfg`, see [step 2](#2-get-your-api-key-set-up).
+
 Then restart NeoVim. If you locked the plugin to one version in your plugin list, change that first.
 
 To find out about new versions, the plugin reads its newest version number from GitHub about once a day. It sends nothing about you or your code. Set `check_updates = false` in [Settings](#settings) to turn this off.
